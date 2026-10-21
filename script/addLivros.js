@@ -1,268 +1,184 @@
-import LivroService from "../firebase/services/LivroService.js";
-import SupabaseLivroService from "../firebase/services/SupabaseLivroService.js";
+import LivroService from '../firebase/services/LivroService.js';
+import SupabaseLivroService from '../firebase/services/SupabaseLivroService.js';
+import BookEnrichmentService, { urlSegura } from '../firebase/services/BookEnrichmentService.js';
+import UsuarioService from '../firebase/services/UsuarioService.js';
+import { auth } from '../firebase/auth.js';
+import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js';
+import { BookRegistration } from './bookRegistration.js';
 
 window.PageGuard?.hold();
+const form = document.getElementById('book-form');
+const search = document.getElementById('search-book');
+const status = document.getElementById('book-status');
+const overlay = document.getElementById('modal-overlay');
+const dialog = overlay.querySelector('[role="dialog"]');
+const body = document.getElementById('modal-body');
+const title = document.getElementById('modal-title');
+const close = document.getElementById('close-book-modal');
+let autorizado = false;
+let focoAnterior;
 
-let livroLocalizado = null;
-
-window.onload = () => {
-  window.PageGuard?.ready();
-};
-
-/* ============================================== */
-/* FLUXO PRINCIPAL: ADICIONAR / VERIFICAR LIVRO   */
-/* ============================================== */
-window.adicionarLivro = async () => {
-  const titulo = document.getElementById('add-titulo')?.value.trim();
-  const isbn = document.getElementById('add-isbn')?.value.trim();
-
-  if (!titulo && !isbn) {
-    window.showAppMessage?.('Por favor, informe ao menos o Título ou o ISBN para prosseguir!');
-    return;
-  }
-
-  try {
-    window.showAppMessage?.('Consultando banco de dados global...');
-    let resultado = null;
-
-    // 1. Tentar buscar por ISBN (prioridade por ser chave única)
-    if (isbn) {
-      try {
-        resultado = await SupabaseLivroService.buscarPorISBN(isbn);
-      } catch (e) {
-        resultado = null;
-      }
-    }
-
-    // 2. Se não achou por ISBN e temos título, tentar por título aproximado
-    if (!resultado && titulo) {
-      try {
-        const resultadosTitulo = await SupabaseLivroService.buscarPorTitulo(titulo);
-        if (resultadosTitulo && resultadosTitulo.length > 0) {
-          // Pega o primeiro resultado exato ou mais próximo relevante
-          resultado = resultadosTitulo[0];
-        }
-      } catch (e) {
-        resultado = null;
-      }
-    }
-
-    if (resultado) {
-      // CASO 1: Livro encontrado no Supabase -> Abrir modal de quantidades direto
-      livroLocalizado = resultado;
-      abrirModalQuantidade(resultado);
-    } else {
-      // CASO 2: Livro não localizado -> Abrir modal de criação no Supabase + Quantidades
-      abrirModalCriarNoSupabase(titulo, isbn);
-    }
-
-  } catch (error) {
-    console.error("Erro no fluxo de verificação:", error);
-    window.showAppMessage?.('Erro ao processar a verificação do livro.');
-  }
-};
-
-/* ============================================== */
-/* MODAL 1: LIVRO ENCONTRADO (QUANTIDADE)         */
-/* ============================================== */
-function abrirModalQuantidade(livro) {
-  const modalTitle = document.getElementById('modal-title');
-  const modalBody = document.getElementById('modal-body');
-
-  modalTitle.textContent = "Adicionar Exemplares ao Acervo";
-
-  const autorDisplay = Array.isArray(livro.autores) ? livro.autores.join(', ') : (livro.autores || 'Autor desconhecido');
-  const capaUrl = livro.capa || `https://covers.openlibrary.org/b/isbn/${livro.isbn}-L.jpg?default=false`;
-  const cor = livro.cor || '#E8EDFF';
-  const emoji = livro.emoji || '📖';
-
-  modalBody.innerHTML = `
-    <div style="display: flex; gap: 16px; margin-bottom: 20px; align-items: center;">
-      <div style="background: ${cor}; width: 70px; height: 100px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 24px; position: relative; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.1);">
-        <img src="${capaUrl}" alt="${livro.titulo}" onerror="this.style.display='none'; this.parentElement.textContent='${emoji}'" style="width: 100%; height: 100%; object-fit: cover;">
-      </div>
-      <div>
-        <h4 style="margin: 0 0 4px 0; color: #111; font-size: 16px;">${livro.titulo}</h4>
-        <p style="margin: 0 0 4px 0; color: #666; font-size: 14px;">✍️ ${autorDisplay}</p>
-        <span style="font-size: 12px; background: #E0E7FF; color: #1E3A8A; padding: 2px 6px; border-radius: 4px; font-weight: bold;">ISBN: ${livro.isbn || '-'}</span>
-      </div>
-    </div>
-
-    <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px;">
-      <label for="modal-qtde" style="font-weight: 500; font-size: 14px; color: #333;">Quantidade de Exemplares:</label>
-      <input type="number" id="modal-qtde" value="1" min="1" style="padding: 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 16px; outline: none; width: 100%;" />
-    </div>
-
-    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-      <button onclick="closeModal()" style="padding: 10px 16px; border: 1px solid #ddd; background: white; border-radius: 8px; cursor: pointer; font-weight: 500;">Cancelar</button>
-      <button onclick="confirmarAdicionarExemplares()" style="padding: 10px 20px; background: #1E3A8A; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold;">Confirmar e Adicionar</button>
-    </div>
-  `;
-
-  document.getElementById('modal-overlay').classList.add('open');
+async function autorizar() {
+  const user = auth.currentUser;
+  const perfil = user && await UsuarioService.obterUsuario(user.uid);
+  if (!perfil || perfil.perfil !== 'professor') throw new Error('Apenas professores autenticados podem cadastrar livros.');
 }
+const fluxo = new BookRegistration({ catalogo: SupabaseLivroService, acervo: LivroService,
+  enriquecimento: BookEnrichmentService, autorizar });
 
-window.confirmarAdicionarExemplares = async () => {
-  const qtdeInput = document.getElementById('modal-qtde');
-  const quantidade = parseInt(qtdeInput?.value, 10);
-
-  if (isNaN(quantidade) || quantidade <= 0) {
-    window.showAppMessage?.('Por favor, informe uma quantidade válida!');
-    return;
-  }
-
+onAuthStateChanged(auth, async user => {
+  autorizado = false;
+  search.disabled = true;
   try {
-    window.showAppMessage?.('Adicionando exemplares ao acervo local...');
+    if (!user) { window.location.href = 'login.html'; return; }
+    await autorizar();
+    autorizado = true;
+    search.disabled = fluxo.ocupado;
+  } catch (error) { status.textContent = error.message; }
+  finally { window.PageGuard?.ready(); }
+});
 
-    await LivroService.adicionarAoAcervo({
-      supabaseId: livroLocalizado.id,
-      quantidade: quantidade
+function el(tag, text, parent = body) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function dados(livro, parent = body) {
+  const dl = el('dl', null, parent);
+  const campos = { titulo: 'Título', autores: 'Autores', isbn: 'ISBN', categorias: 'Categorias / assuntos',
+    descricao: 'Descrição / sinopse', editora: 'Editora (somente prévia)',
+    publicacao: 'Publicação (somente prévia)', paginas: 'Páginas (somente prévia)', fonte: 'Fonte', correspondencia: 'Correspondência' };
+  for (const [key, label] of Object.entries(campos)) {
+    const value = Array.isArray(livro[key]) ? livro[key].join(', ') : livro[key];
+    if (value == null || value === '') continue;
+    el('dt', label, dl); el('dd', String(value), dl);
+  }
+  const capa = urlSegura(livro.capa);
+  if (capa) {
+    const img = el('img', null, parent);
+    img.className = 'book-cover'; img.alt = `Capa de ${livro.titulo}`;
+    img.referrerPolicy = 'no-referrer'; img.src = capa;
+    img.addEventListener('error', () => img.remove());
+  }
+}
+function abrir(titulo) {
+  if (overlay.hidden) focoAnterior = document.activeElement;
+  title.textContent = titulo;
+  body.replaceChildren();
+  overlay.hidden = false; overlay.inert = false;
+  overlay.classList.add('open');
+  form.inert = true;
+  dialog.focus();
+}
+function cancelar() {
+  if (!fluxo.cancelar()) return;
+  overlay.classList.remove('open'); overlay.hidden = true; overlay.inert = true;
+  form.inert = false;
+  status.textContent = 'Cadastro cancelado.';
+  (focoAnterior || search).focus();
+}
+function acoes(label, action) {
+  const row = el('div'); row.className = 'book-actions';
+  const cancel = el('button', 'Cancelar', row); cancel.type = 'button'; cancel.className = 'btn btn-outline';
+  cancel.addEventListener('click', cancelar);
+  const ok = el('button', label, row); ok.type = 'button'; ok.className = 'btn btn-primary';
+  ok.addEventListener('click', action);
+}
+function previa() {
+  abrir('Confira as informações do livro');
+  el('h4', 'Dados informados pelo professor');
+  dados({ titulo: fluxo.entrada.titulo, autores: [fluxo.entrada.autor], isbn: fluxo.entrada.isbn });
+  for (const aviso of fluxo.resultado.avisos) el('p', aviso);
+  const candidatos = fluxo.resultado.candidatos;
+  if (!candidatos.length) {
+    el('p', 'Não foi possível encontrar informações adicionais sobre este livro nas fontes consultadas. Você ainda pode cadastrá-lo utilizando os dados informados.');
+  } else {
+    el('p', 'Escolha e confira o resultado correto. As fontes podem divergir, inclusive do título e autor informados. Será usado somente o resultado escolhido; dados ausentes de título ou autor serão mantidos conforme informado pelo professor.');
+    candidatos.forEach((b, i) => {
+      const field = el('fieldset');
+      const legend = el('legend', `Resultado ${i + 1} — ${b.fonte}`, field);
+      const label = el('label', null, field);
+      const radio = el('input', null, label);
+      radio.type = 'radio'; radio.name = 'book-candidate'; radio.value = String(i);
+      radio.checked = candidatos.length === 1;
+      label.append(document.createTextNode(' Usar estas informações'));
+      dados(b, field);
+      legend.id = `candidate-${i}`;
+      field.setAttribute('aria-labelledby', legend.id);
     });
-
-    window.showAppMessage?.('Exemplares adicionados com sucesso ao acervo!');
-    closeModal();
-    limparInputsPrincipais();
-  } catch (error) {
-    console.error(error);
-    window.showAppMessage?.(`Erro ao adicionar: ${error.message}`);
+    el('p', 'Gravamos título, autores, ISBN, categorias, capa e descrição. Outros dados disponíveis aparecem somente para conferência, pois o esquema completo não pôde ser confirmado.');
   }
-};
-
-/* ============================================== */
-/* MODAL 2: CRIAR NO SUPABASE + QUANTIDADES       */
-/* ============================================== */
-function abrirModalCriarNoSupabase(titulo, isbn) {
-  const modalTitle = document.getElementById('modal-title');
-  const modalBody = document.getElementById('modal-body');
-
-  modalTitle.textContent = "Cadastrar Novo Livro no Sistema";
-
-  modalBody.innerHTML = `
-    <p style="color: #ef4444; font-size: 13px; font-weight: 500; margin-bottom: 15px; line-height: 1.4;">
-      ⚠️ Este livro não foi localizado no banco global. Preencha os campos abaixo para registrá-lo globalmente e adicioná-lo ao acervo local.
-    </p>
-
-    <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px;">
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 12px; font-weight: bold; color: #555;">Título do Livro *</label>
-        <input type="text" id="new-titulo" value="${titulo || ''}" style="padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;" required />
-      </div>
-
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 12px; font-weight: bold; color: #555;">Autor(es) * (Separados por vírgula)</label>
-        <input type="text" id="new-autores" placeholder="Ex: Antoine de Saint-Exupéry" style="padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;" required />
-      </div>
-
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 12px; font-weight: bold; color: #555;">ISBN *</label>
-        <input type="text" id="new-isbn" value="${isbn || ''}" style="padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;" required />
-      </div>
-
-      <div style="display: flex; gap: 10px;">
-        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1;">
-          <label style="font-size: 12px; font-weight: bold; color: #555;">Categoria</label>
-          <select id="new-categoria" style="padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;">
-            <option value="Literatura">Literatura</option>
-            <option value="Ciências">Ciências</option>
-            <option value="História">História</option>
-            <option value="Matemática">Matemática</option>
-            <option value="Filosofia">Filosofia</option>
-            <option value="Artes">Artes</option>
-          </select>
-        </div>
-        <div style="display: flex; flex-direction: column; gap: 4px; width: 120px;">
-          <label style="font-size: 12px; font-weight: bold; color: #555;">Quant. Inicial *</label>
-          <input type="number" id="new-qtde" value="1" min="1" style="padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px;" required />
-        </div>
-      </div>
-
-      <div style="display: flex; flex-direction: column; gap: 4px;">
-        <label style="font-size: 12px; font-weight: bold; color: #555;">Sinopse / Descrição</label>
-        <textarea id="new-desc" placeholder="Breve descrição da obra..." rows="3" style="padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; font-family: inherit; resize: vertical;"></textarea>
-      </div>
-    </div>
-
-    <div style="display: flex; gap: 10px; justify-content: flex-end;">
-      <button onclick="closeModal()" style="padding: 10px 16px; border: 1px solid #ddd; background: white; border-radius: 8px; cursor: pointer; font-weight: 500;">Cancelar</button>
-      <button onclick="confirmarSalvarECadastrar()" style="padding: 10px 20px; background: #10B981; color: white; border: none; border-radius: 8px; cursor: pointer; font-weight: bold;">Salvar e Adicionar</button>
-    </div>
-  `;
-
-  document.getElementById('modal-overlay').classList.add('open');
+  const erro = el('p'); erro.setAttribute('role', 'alert');
+  acoes(candidatos.length ? 'Confirmar informações' : 'Continuar cadastro', () => {
+    try {
+      const selected = body.querySelector('input[name="book-candidate"]:checked');
+      fluxo.confirmarPrevia(selected ? Number(selected.value) : -1);
+      confirmacao();
+    } catch (error) { erro.textContent = error.message; }
+  });
 }
-
-window.confirmarSalvarECadastrar = async () => {
-  const titulo = document.getElementById('new-titulo')?.value.trim();
-  const autoresInput = document.getElementById('new-autores')?.value.trim();
-  const isbn = document.getElementById('new-isbn')?.value.trim();
-  const categoria = document.getElementById('new-categoria')?.value;
-  const quantidade = parseInt(document.getElementById('new-qtde')?.value, 10);
-  const desc = document.getElementById('new-desc')?.value.trim();
-
-  if (!titulo || !autoresInput || !isbn || isNaN(quantidade) || quantidade <= 0) {
-    window.showAppMessage?.('Por favor, preencha todos os campos obrigatórios (*)!');
-    return;
-  }
-
-  // Converter a string de autores separados por vírgula em um array estruturado
-  const autoresArray = autoresInput.split(',').map(a => a.trim()).filter(a => a !== '');
-
-  const novoLivroSupabase = {
-    titulo: titulo,
-    autores: autoresArray,
-    isbn: isbn,
-    categorias: [categoria],
-    desc: desc || "Nenhuma sinopse cadastrada para este exemplar.",
-    emoji: "📖", // O SupabaseLivroService vai enviar, certifique-se que o banco aceita se der erro de novo
-    capa: `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg?default=false`
-    // Removi a chave "cor" daqui para evitar qualquer conflito residual, já que o backend a recusa.
-  };
-
+function ocupado(value) {
+  dialog.setAttribute('aria-busy', String(value));
+  dialog.querySelectorAll('button').forEach(button => { button.disabled = value; });
+  search.disabled = value || !autorizado;
+}
+function confirmacao() {
+  abrir('Confirmação final');
+  el('p', 'Confirma o cadastro deste livro no acervo da biblioteca?');
+  dados({ ...fluxo.livro, fonte: fluxo.fonte });
+  el('p', 'Se o livro já existir no catálogo, seu registro será reutilizado sem alterar os metadados.');
+  const labelQuantidade = el('label', 'Quantidade de exemplares (padrão: 1)');
+  labelQuantidade.htmlFor = 'book-quantity';
+  const quantidade = el('input');
+  quantidade.id = 'book-quantity'; quantidade.type = 'number'; quantidade.min = '1'; quantidade.step = '1';
+  quantidade.value = String(fluxo.quantidade); quantidade.className = 'input input-bordered w-full';
+  const mensagem = el('p'); mensagem.setAttribute('role', 'status'); mensagem.setAttribute('aria-live', 'polite');
+  acoes('Sim, cadastrar livro', async () => {
+    if (fluxo.ocupado || fluxo.etapa !== 'confirmacao') return;
+    fluxo.quantidade = Number(quantidade.value);
+    quantidade.disabled = true;
+    ocupado(true); mensagem.textContent = 'Cadastrando livro…';
+    try {
+      await fluxo.salvar();
+      overlay.classList.remove('open'); overlay.hidden = true; overlay.inert = true;
+      form.inert = false; form.reset(); fluxo.cancelar();
+      status.textContent = 'Livro adicionado com sucesso ao acervo!';
+      search.focus();
+    } catch (error) { mensagem.textContent = `Não foi possível concluir: ${error.message}`; }
+    finally { ocupado(false); quantidade.disabled = false; }
+  });
+}
+async function buscarInformacoes(event) {
+  event.preventDefault();
+  if (!form.reportValidity()) return;
+  if (!autorizado || fluxo.ocupado || fluxo.etapa !== 'inicio') return;
+  search.disabled = true; search.textContent = 'Buscando informações…';
+  form.setAttribute('aria-busy', 'true'); status.textContent = 'Consultando as fontes bibliográficas…';
   try {
-    window.showAppMessage?.('Criando livro no catálogo do Supabase...');
-    
-    // 1. Registrar o livro no banco de dados global do Supabase
-    const livroCriado = await SupabaseLivroService.criarLivro(novoLivroSupabase);
-
-    window.showAppMessage?.('Livro cadastrado globalmente! Vinculando acervo local...');
-
-    // 2. Adicionar os exemplares físicos vinculados ao ID do novo registro do Supabase
-    await LivroService.adicionarAoAcervo({
-      supabaseId: livroCriado.id,
-      quantidade: quantidade
-    });
-
-    window.showAppMessage?.('Livro adicionado com sucesso!');
-    closeModal();
-    limparInputsPrincipais();
-
-  } catch (error) {
-    console.error("Erro no cadastro e associação do livro:", error);
-    window.showAppMessage?.(`Erro ao salvar os exemplares no acervo: ${error.message}`);
-  }
-};
-
-/* ============================================== */
-/* AUXILIARES DE INTERFACE                        */
-/* ============================================== */
-function limparInputsPrincipais() {
-  const t = document.getElementById('add-titulo');
-  const i = document.getElementById('add-isbn');
-  if (t) t.value = '';
-  if (i) i.value = '';
-  livroLocalizado = null;
+    await fluxo.buscar({ titulo: document.getElementById('add-titulo').value,
+      autor: document.getElementById('add-autor').value, isbn: document.getElementById('add-isbn').value });
+    status.textContent = ''; previa();
+  } catch (error) { status.textContent = error.message; }
+  finally { search.disabled = !autorizado; search.textContent = 'Buscar informações do livro'; form.setAttribute('aria-busy', 'false'); }
 }
-
-window.closeModal = () => {
-  document.getElementById('modal-overlay').classList.remove('open');
-};
-
-window.closeModalOnOverlay = (e) => {
-  if (e.target === document.getElementById('modal-overlay')) {
-    closeModal();
+form.addEventListener('submit', buscarInformacoes);
+// PageGuard desabilita o submit durante a captura do clique, impedindo a
+// submissão nativa. Tratar o clique também mantém a promise sob sua proteção.
+search.addEventListener('click', buscarInformacoes);
+close.addEventListener('click', cancelar);
+overlay.addEventListener('click', event => { if (event.target === overlay) cancelar(); });
+document.addEventListener('keydown', event => {
+  if (overlay.hidden) return;
+  if (event.key === 'Escape') { event.preventDefault(); cancelar(); }
+  if (event.key === 'Tab') {
+    const items = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), [tabindex="0"]')];
+    const first = items[0], last = items.at(-1);
+    if (!first) { event.preventDefault(); dialog.focus(); return; }
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
+      event.preventDefault(); last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog)) {
+      event.preventDefault(); first.focus();
+    }
   }
-};
-
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeModal();
 });

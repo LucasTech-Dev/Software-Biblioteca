@@ -1,4 +1,5 @@
 import { supabase } from "../supabase.js";
+import { normalizar, isbnCanonico } from "./BookEnrichmentService.js";
 
 class SupabaseLivroService {
  
@@ -50,7 +51,7 @@ class SupabaseLivroService {
 
         if (error) {
             console.error("Erro ao buscar ISBN:", error);
-            return null;
+            throw error;
         }
 
         return data;
@@ -112,6 +113,27 @@ class SupabaseLivroService {
         return data;
     }
 
+    /** Compara ISBN-10/13 e título + autores, inclusive registros sem ISBN.
+     * Pagina para não perder duplicatas além do limite padrão do PostgREST.
+     */
+    async buscarDuplicados(livro) {
+        const encontrados = [];
+        const autores = (livro.autores || []).map(normalizar).sort().join('|');
+        for (let inicio = 0; ; inicio += 500) {
+            const { data, error } = await supabase.from("livros")
+                .select("id,titulo,autores,isbn").order("id").range(inicio, inicio + 499);
+            if (error) throw error;
+            for (const atual of data || []) {
+                const mesmoISBN = livro.isbn && atual.isbn && isbnCanonico(livro.isbn) === isbnCanonico(atual.isbn);
+                // ISBNs diferentes podem identificar edições diferentes.
+                const mesmosDados = (!livro.isbn || !atual.isbn) && normalizar(livro.titulo) === normalizar(atual.titulo)
+                    && autores === (atual.autores || []).map(normalizar).sort().join('|');
+                if (mesmoISBN || mesmosDados) encontrados.push(atual);
+            }
+            if (!data || data.length < 500) return encontrados;
+        }
+    }
+
     /**
      * Registra um novo livro global no catálogo do Supabase.
      */
@@ -119,7 +141,7 @@ class SupabaseLivroService {
         // Envia apenas as colunas válidas existentes no banco
         const payload = {
             titulo: livro.titulo,
-            isbn: livro.isbn,
+            isbn: livro.isbn || null,
             autores: livro.autores || [],
             categorias: livro.categorias || [],
             capa: livro.capa || null,

@@ -2,11 +2,14 @@
   "name": "software-biblioteca",
   "version": "1.0.0",
   "scripts": {
-    "build:css": "npx @tailwindcss/cli -i ./style/tailwind.css -o ./style/output.css --watch"
+    "build:css": "npx @tailwindcss/cli -i ./style/tailwind.css -o ./style/output.css --watch",
+    "test": "node --experimental-vm-modules --test tests/*.test.mjs",
+    "test:browser": "node --test tests/browser/*.test.mjs"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
     "daisyui": "^5.7.15",
+    "playwright": "^1.64.1",
     "tailwindcss": "^4.3.3"
   }
 }
