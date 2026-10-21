@@ -39,7 +39,7 @@
       z-index: 1000;
     }
     .modal-overlay[hidden] { display: none; }
-    #modal-body { overflow-wrap: anywhere; }
+    #modal-body { overflow-wrap: anywhere; max-height: 75vh; overflow-y: auto; }
     #modal-body dl { margin: 12px 0; }
     #modal-body dt { font-weight: 600; margin-top: 10px; }
     #modal-body dd { white-space: pre-wrap; }
@@ -51,11 +51,22 @@
       pointer-events: auto;
     }
     .modal-card {
+      width: min(92vw, 32rem);
       transform: translateY(-15px);
       transition: transform 0.25s ease-in-out;
     }
     .modal-overlay.open .modal-card {
       transform: translateY(0);
+    }
+    .book-result { animation: bookResultIn .25s ease-out; }
+    .book-result > p { margin: 12px 0; }
+    .book-result-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; font-size: 32px; font-weight: bold; }
+    .book-result-success { color: #15803d; background: #dcfce7; }
+    .book-result-error { color: #b91c1c; background: #fee2e2; }
+    @keyframes bookResultIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @media (prefers-reduced-motion: reduce) {
+      .modal-overlay, .modal-card { transition: none; }
+      .book-result, #modal-body .loading { animation: none; }
     }
   </style>
 </head>
@@ -108,7 +119,7 @@
             <label class="label" for="add-autor"><span class="label-text font-semibold">Nome do autor *</span></label>
             <input type="text" id="add-autor" required placeholder="Ex: Machado de Assis" class="input input-bordered w-full" />
           </div>
-          <button id="search-book" type="submit" class="btn text-white border-none" style="background-color: #21408E;" disabled>Buscar informações do livro</button>
+          <button id="search-book" type="submit" data-page-guard-click="manual" class="btn text-white border-none" style="background-color: #21408E;" disabled>Buscar informações do livro</button>
           <p id="book-status" role="status" aria-live="polite"></p>
         </form>
       </div>

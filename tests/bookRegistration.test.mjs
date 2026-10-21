@@ -22,6 +22,15 @@ function api(open = ol, brasil = br, options = {}) {
   } });
   return { service, chamadas };
 }
+test('fetch mantém o contexto global exigido pelo navegador', async () => {
+  const service = new BookEnrichmentService({ fetchImpl: async function () {
+    assert.equal(this, globalThis);
+    return resposta({ docs: [{ title: entrada.titulo, author_name: [entrada.autor] }] });
+  } });
+  const resultado = await service.buscar({ ...entrada, isbn: '' });
+  assert.equal(resultado.candidatos.length, 1);
+  assert.deepEqual(resultado.avisos, []);
+});
 test('ISBN-10/13, checksum, normalização e URL de capa', () => {
   assert.equal(isbnValido('978-85-359-0277-8'), true);
   assert.equal(isbnValido('0-306-40615-2'), true);
@@ -91,18 +100,22 @@ test('ISBN divergente da BrasilAPI é descartado', async () => {
   assert.equal(r.candidatos.length, 0);
 });
 function fluxoFixture(candidatos = []) {
-  const writes = [], registros = [];
+  const writes = [], registros = [], leituras = [];
   let existente = false, falhaAcervo = false, falhaSupabase = false, falhaConsulta = false;
+  let registroAcervo = null;
   const catalogo = {
     buscarDuplicados: async () => { if (falhaConsulta) throw new Error('consulta indisponível'); return registros; },
-    criarLivro: async payload => { if (falhaSupabase) throw new Error('RLS recusou');
+    buscarPorId: async id => { leituras.push(['supabase', id]); return registros.find(l => l.id === id) || null; },
+    criarLivro: async payload => { if (falhaSupabase) throw Object.assign(new Error('RLS recusou'), { code: '42501' });
       writes.push(['supabase', payload]); const l = { ...payload, id: 99 }; registros.push(l); return l; }
   };
   const acervo = { existeNoAcervo: async () => existente,
-    adicionarAoAcervo: async value => { if (falhaAcervo) throw new Error('acervo indisponível'); writes.push(['acervo', value]); existente = true; } };
+    buscarRegistroAcervo: async (id, options) => { leituras.push(['firebase', id, options]); return registroAcervo; },
+    adicionarAoAcervo: async value => { if (falhaAcervo) throw new Error('acervo indisponível'); writes.push(['acervo', value]); existente = true;
+      registroAcervo = { id: 'firestore-99', supabaseId: value.supabaseId, quantidadeTotal: value.quantidade, ativo: true }; } };
   const f = new BookRegistration({ catalogo, acervo, autorizar: async () => {},
     enriquecimento: { buscar: async () => ({ candidatos, avisos: [] }) } });
-  return { f, writes, registros, falharAcervo: v => { falhaAcervo = v; }, falharSupabase: () => { falhaSupabase = true; },
+  return { f, writes, registros, leituras, falharAcervo: v => { falhaAcervo = v; }, falharSupabase: () => { falhaSupabase = true; },
     falharConsulta: () => { falhaConsulta = true; }, existente: () => { existente = true; } };
 }
 for (const enriched of [false, true]) test(`duas autorizações antes da escrita, enriquecido=${enriched}`, async () => {
@@ -171,6 +184,97 @@ test('mantém cadastro de múltiplos exemplares com padrão 1 e valida quantidad
   x.f.quantidade = 0; await assert.rejects(x.f.salvar(), /quantidade/); assert.equal(x.writes.length, 0);
   x.f.quantidade = 1.5; await assert.rejects(x.f.salvar(), /quantidade/);
   x.f.quantidade = 3; await x.f.salvar(); assert.equal(x.writes[1][1].quantidade, 3);
+});
+
+test('sucesso exige releitura dos dois bancos e quantidade confirmada', async () => {
+  const x = fluxoFixture(); await x.f.buscar(entrada); x.f.confirmarPrevia(); x.f.quantidade = 3;
+  const r = await x.f.salvar();
+  assert.equal(r.estado, 'sucesso'); assert.equal(r.id, 99);
+  assert.equal(r.catalogo, true); assert.equal(r.acervo, true); assert.equal(r.quantidadeConfirmada, true);
+  assert.equal(r.quantidade, 3); assert.equal(r.reutilizado, false);
+  assert.deepEqual(x.leituras, [['supabase', 99], ['firebase', 99, { exigirServidor: true }]]);
+});
+
+test('livro existente reutiliza ID e verifica vínculo sem nova inserção no catálogo', async () => {
+  const x = fluxoFixture(); x.registros.push({ id: 7, titulo: entrada.titulo });
+  await x.f.buscar(entrada); x.f.confirmarPrevia(); const r = await x.f.salvar();
+  assert.equal(r.reutilizado, true); assert.equal(r.id, 7); assert.equal(r.estado, 'sucesso');
+  assert.equal(x.writes.filter(w => w[0] === 'supabase').length, 0);
+});
+
+test('falha parcial informa catálogo confirmado e ausência real no Firebase', async () => {
+  const x = fluxoFixture(); x.falharAcervo(true); await x.f.buscar(entrada); x.f.confirmarPrevia();
+  await assert.rejects(x.f.salvar(), error => {
+    assert.equal(error.resultado.estado, 'parcial'); assert.equal(error.resultado.catalogo, true);
+    assert.equal(error.resultado.acervo, false); assert.equal(error.resultado.id, 99); return true;
+  });
+  assert.equal(x.writes.length, 1);
+});
+
+for (const banco of ['catalogo', 'acervo']) test(`falha de verificação em ${banco} deixa resultado incerto e impede reenvio`, async () => {
+  const x = fluxoFixture();
+  x.f[banco][banco === 'catalogo' ? 'buscarPorId' : 'buscarRegistroAcervo'] = async () => { throw new Error('Rede indisponível'); };
+  await x.f.buscar(entrada); x.f.confirmarPrevia();
+  await assert.rejects(x.f.salvar(), error => error.resultado.estado === 'incerto');
+  await x.f.salvar(); assert.equal(x.writes.length, 2); assert.equal(x.f.etapa, 'resultado');
+});
+
+for (const registro of [null, { supabaseId: 99, quantidadeTotal: 2 }, { supabaseId: 100, quantidadeTotal: 1 },
+  { supabaseId: 99, quantidadeTotal: 1, ativo: false }]) test(`registro de acervo incompatível nunca declara sucesso: ${JSON.stringify(registro)}`, async () => {
+  const x = fluxoFixture(); x.f.acervo.buscarRegistroAcervo = async () => registro;
+  await x.f.buscar(entrada); x.f.confirmarPrevia();
+  await assert.rejects(x.f.salvar(), error => error.resultado.estado === 'incerto');
+});
+
+test('registro ausente no catálogo após escrita não gera sucesso falso', async () => {
+  const x = fluxoFixture(); x.f.catalogo.buscarPorId = async () => null;
+  await x.f.buscar(entrada); x.f.confirmarPrevia();
+  await assert.rejects(x.f.salvar(), error => error.resultado.estado === 'incerto' && error.resultado.catalogo === false);
+});
+
+test('resposta perdida de inserção deixa resultado incerto e não repete escrita', async () => {
+  const x = fluxoFixture(); let inserts = 0;
+  x.f.catalogo.criarLivro = async () => { inserts++; throw new Error('Failed to fetch'); };
+  await x.f.buscar(entrada); x.f.confirmarPrevia();
+  await assert.rejects(x.f.salvar(), error => error.resultado.estado === 'incerto');
+  await x.f.salvar(); assert.equal(inserts, 1);
+});
+
+test('resposta perdida do vínculo pode ser confirmada por releitura sem repetir escrita', async () => {
+  const x = fluxoFixture(); const adicionar = x.f.acervo.adicionarAoAcervo;
+  x.f.acervo.adicionarAoAcervo = async dados => { await adicionar(dados); throw new Error('Resposta perdida'); };
+  await x.f.buscar(entrada); x.f.confirmarPrevia();
+  assert.equal((await x.f.salvar()).estado, 'sucesso'); assert.equal(x.writes.length, 2);
+});
+
+async function firestoreFixture(metadata, empty = false) {
+  const context = vm.createContext({ console });
+  const snapshot = { metadata, empty, docs: [{ id: 'doc-99', data: () => ({ supabaseId: 99, quantidadeTotal: 3 }) }] };
+  const source = await readFile(new URL('../firebase/services/FirestoreAcervoService.js', import.meta.url), 'utf8');
+  const module = new vm.SourceTextModule(source, { context });
+  await module.link(async spec => {
+    const exports = spec === '../firestore.js' ? { db: {} } : {
+      collection() {}, doc() {}, getDoc() {}, getDocs: async () => snapshot,
+      addDoc() {}, updateDoc() {}, deleteDoc() {}, query() {}, where() {}, serverTimestamp() {}
+    };
+    return new vm.SyntheticModule(Object.keys(exports), function () {
+      for (const [k, v] of Object.entries(exports)) this.setExport(k, v);
+    }, { context });
+  });
+  await module.evaluate(); return module.namespace.default;
+}
+
+for (const metadata of [{ fromCache: true, hasPendingWrites: false }, { fromCache: false, hasPendingWrites: true }]) {
+  test(`confirmação do Firestore recusa cache ou escrita pendente: ${JSON.stringify(metadata)}`, async () => {
+    const service = await firestoreFixture(metadata);
+    await assert.rejects(service.buscarPorSupabaseId(99, { exigirServidor: true }), /confirmar o acervo no servidor/);
+    assert.equal((await service.buscarPorSupabaseId(99)).supabaseId, 99, 'leitura comum preserva comportamento anterior');
+  });
+}
+test('confirmação do Firestore retorna registro real ou ausência após resposta do servidor', async () => {
+  const metadata = { fromCache: false, hasPendingWrites: false };
+  assert.equal((await (await firestoreFixture(metadata)).buscarPorSupabaseId(99, { exigirServidor: true })).quantidadeTotal, 3);
+  assert.equal(await (await firestoreFixture(metadata, true)).buscarPorSupabaseId(99, { exigirServidor: true }), null);
 });
 
 // Executa o serviço real com um cliente Supabase inteiramente simulado.

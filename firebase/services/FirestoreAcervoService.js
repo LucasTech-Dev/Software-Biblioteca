@@ -47,12 +47,16 @@ class FirestoreAcervoService {
     /**
      * Busca um livro utilizando o ID do Supabase.
      */
-    async buscarPorSupabaseId(supabaseId) {
+    async buscarPorSupabaseId(supabaseId, { exigirServidor = false } = {}) {
         const q = query(
             collection(db, this.collectionName),
             where("supabaseId", "==", supabaseId)
         );
         const snapshot = await getDocs(q);
+
+        if (exigirServidor && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)) {
+            throw new Error("Não foi possível confirmar o acervo no servidor. Verifique sua conexão.");
+        }
 
         if (snapshot.empty) {
             return null;

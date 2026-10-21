@@ -683,6 +683,12 @@
         return;
       }
 
+      // Fluxos que controlam seu próprio bloqueio precisam preservar a ação
+      // nativa do submit, inclusive a submissão implícita pela tecla Enter.
+      if (element.getAttribute("data-page-guard-click") === "manual") {
+        return;
+      }
+
       lockClick(element);
       scheduleClickRelease(element);
     },

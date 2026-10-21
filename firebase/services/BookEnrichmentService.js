@@ -32,7 +32,8 @@ export function compativel(livro, entrada) {
 }
 export class BookEnrichmentService {
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
-    this.fetch = fetchImpl;
+    // O fetch nativo do navegador exige Window como contexto da chamada.
+    this.fetch = fetchImpl.bind(globalThis);
     this.timeoutMs = timeoutMs;
   }
   async json(url) {

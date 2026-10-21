@@ -17,6 +17,14 @@ const title = document.getElementById('modal-title');
 const close = document.getElementById('close-book-modal');
 let autorizado = false;
 let focoAnterior;
+let fechamentoTimer;
+let resultadoVisivel = false;
+
+function limparTemporizador() {
+  window.clearInterval(fechamentoTimer);
+  fechamentoTimer = undefined;
+}
+window.addEventListener('pagehide', limparTemporizador);
 
 async function autorizar() {
   const user = auth.currentUser;
@@ -29,13 +37,20 @@ const fluxo = new BookRegistration({ catalogo: SupabaseLivroService, acervo: Liv
 onAuthStateChanged(auth, async user => {
   autorizado = false;
   search.disabled = true;
+  status.textContent = 'Verificando autorização do professor…';
   try {
     if (!user) { window.location.href = 'login.html'; return; }
     await autorizar();
     autorizado = true;
     search.disabled = fluxo.ocupado;
+    status.textContent = '';
   } catch (error) { status.textContent = error.message; }
   finally { window.PageGuard?.ready(); }
+}, error => {
+  autorizado = false;
+  search.disabled = true;
+  status.textContent = `Não foi possível verificar a autenticação: ${error.message}`;
+  window.PageGuard?.ready();
 });
 
 function el(tag, text, parent = body) {
@@ -48,7 +63,8 @@ function dados(livro, parent = body) {
   const dl = el('dl', null, parent);
   const campos = { titulo: 'Título', autores: 'Autores', isbn: 'ISBN', categorias: 'Categorias / assuntos',
     descricao: 'Descrição / sinopse', editora: 'Editora (somente prévia)',
-    publicacao: 'Publicação (somente prévia)', paginas: 'Páginas (somente prévia)', fonte: 'Fonte', correspondencia: 'Correspondência' };
+    publicacao: 'Publicação (somente prévia)', paginas: 'Páginas (somente prévia)', fonte: 'Fonte', correspondencia: 'Correspondência',
+    id: 'ID do livro', quantidade: 'Exemplares adicionados' };
   for (const [key, label] of Object.entries(campos)) {
     const value = Array.isArray(livro[key]) ? livro[key].join(', ') : livro[key];
     if (value == null || value === '') continue;
@@ -63,7 +79,8 @@ function dados(livro, parent = body) {
   }
 }
 function abrir(titulo) {
-  if (overlay.hidden) focoAnterior = document.activeElement;
+  limparTemporizador();
+  if (overlay.hidden && !focoAnterior) focoAnterior = document.activeElement;
   title.textContent = titulo;
   body.replaceChildren();
   overlay.hidden = false; overlay.inert = false;
@@ -73,9 +90,13 @@ function abrir(titulo) {
 }
 function cancelar() {
   if (!fluxo.cancelar()) return;
+  limparTemporizador();
   overlay.classList.remove('open'); overlay.hidden = true; overlay.inert = true;
   form.inert = false;
-  status.textContent = 'Cadastro cancelado.';
+  status.textContent = resultadoVisivel ? '' : 'Cadastro cancelado.';
+  resultadoVisivel = false;
+  delete dialog.dataset.estado;
+  close.setAttribute('aria-label', 'Fechar prévia');
   (focoAnterior || search).focus();
 }
 function acoes(label, action) {
@@ -83,6 +104,9 @@ function acoes(label, action) {
   const cancel = el('button', 'Cancelar', row); cancel.type = 'button'; cancel.className = 'btn btn-outline';
   cancel.addEventListener('click', cancelar);
   const ok = el('button', label, row); ok.type = 'button'; ok.className = 'btn btn-primary';
+  // O estado ocupado controla todo o período de gravação e verificação,
+  // sem a liberação automática após 30 segundos do PageGuard.
+  ok.setAttribute('data-page-guard-click', 'manual');
   ok.addEventListener('click', action);
 }
 function previa() {
@@ -123,6 +147,50 @@ function ocupado(value) {
   dialog.querySelectorAll('button').forEach(button => { button.disabled = value; });
   search.disabled = value || !autorizado;
 }
+function mostrarResultado(resultado) {
+  const sucesso = resultado.estado === 'sucesso';
+  abrir(sucesso ? 'Livro adicionado com sucesso!' : resultado.estado === 'incerto'
+    ? 'Não foi possível confirmar o cadastro' : 'Não foi possível concluir o cadastro');
+  resultadoVisivel = true;
+  dialog.dataset.estado = sucesso ? 'sucesso' : 'erro';
+  close.setAttribute('aria-label', 'Fechar resultado');
+  const painel = el('section'); painel.className = 'book-result';
+  painel.setAttribute('role', sucesso ? 'status' : 'alert');
+  const icone = el('span', sucesso ? '✓' : '!', painel);
+  icone.className = `book-result-icon ${sucesso ? 'book-result-success' : 'book-result-error'}`;
+  icone.setAttribute('aria-hidden', 'true');
+  el('p', sucesso ? 'O livro foi cadastrado e está disponível no acervo da biblioteca.' : resultado.mensagem, painel);
+  const livro = resultado.livro || fluxo.livro;
+  dados({ titulo: livro?.titulo, autores: livro?.autores, isbn: livro?.isbn,
+    id: resultado.id, ...(sucesso ? { quantidade: resultado.quantidade } : {}) }, painel);
+  if (!sucesso && resultado.quantidade) el('p', `Quantidade solicitada: ${resultado.quantidade}.`, painel);
+  if (resultado.id != null) {
+    el('p', resultado.catalogo === true ? '✓ Catálogo Supabase verificado'
+      : 'Catálogo Supabase não confirmado', painel);
+    el('p', resultado.acervo === true ? '✓ Vínculo ao acervo Firebase verificado'
+      : resultado.acervo === false ? 'Vínculo ao acervo Firebase não encontrado'
+      : 'Vínculo ao acervo Firebase não confirmado', painel);
+    el('p', resultado.quantidadeConfirmada ? '✓ Quantidade de exemplares verificada'
+      : 'Quantidade de exemplares não confirmada', painel);
+  }
+  const countdown = sucesso ? el('p', null, painel) : null;
+  countdown?.setAttribute('aria-live', 'off');
+  const fechar = el('button', 'Fechar', painel);
+  fechar.type = 'button'; fechar.className = 'btn btn-primary';
+  fechar.addEventListener('click', cancelar);
+  if (sucesso) {
+    form.reset();
+    const prazo = Date.now() + 5000;
+    const atualizar = () => {
+      const segundos = Math.max(0, Math.ceil((prazo - Date.now()) / 1000));
+      countdown.textContent = `Fechando automaticamente em ${segundos} segundos...`;
+      if (segundos === 0) cancelar();
+    };
+    atualizar();
+    fechamentoTimer = window.setInterval(atualizar, 1000);
+  }
+  dialog.focus();
+}
 function confirmacao() {
   abrir('Confirmação final');
   el('p', 'Confirma o cadastro deste livro no acervo da biblioteca?');
@@ -138,14 +206,14 @@ function confirmacao() {
     if (fluxo.ocupado || fluxo.etapa !== 'confirmacao') return;
     fluxo.quantidade = Number(quantidade.value);
     quantidade.disabled = true;
-    ocupado(true); mensagem.textContent = 'Cadastrando livro…';
+    ocupado(true); dialog.dataset.estado = 'carregando';
+    mensagem.textContent = '';
+    const spinner = el('span', null, mensagem);
+    spinner.className = 'loading loading-spinner loading-sm'; spinner.setAttribute('aria-hidden', 'true');
+    mensagem.append(document.createTextNode(' Cadastrando livro... Verificando catálogo e acervo.'));
     try {
-      await fluxo.salvar();
-      overlay.classList.remove('open'); overlay.hidden = true; overlay.inert = true;
-      form.inert = false; form.reset(); fluxo.cancelar();
-      status.textContent = 'Livro adicionado com sucesso ao acervo!';
-      search.focus();
-    } catch (error) { mensagem.textContent = `Não foi possível concluir: ${error.message}`; }
+      mostrarResultado(await fluxo.salvar());
+    } catch (error) { mostrarResultado(error.resultado || { estado: 'erro', mensagem: error.message }); }
     finally { ocupado(false); quantidade.disabled = false; }
   });
 }
@@ -153,7 +221,8 @@ async function buscarInformacoes(event) {
   event.preventDefault();
   if (!form.reportValidity()) return;
   if (!autorizado || fluxo.ocupado || fluxo.etapa !== 'inicio') return;
-  search.disabled = true; search.textContent = 'Buscando informações…';
+  focoAnterior = document.activeElement;
+  search.disabled = true; search.textContent = 'Buscando informações...';
   form.setAttribute('aria-busy', 'true'); status.textContent = 'Consultando as fontes bibliográficas…';
   try {
     await fluxo.buscar({ titulo: document.getElementById('add-titulo').value,
@@ -163,9 +232,6 @@ async function buscarInformacoes(event) {
   finally { search.disabled = !autorizado; search.textContent = 'Buscar informações do livro'; form.setAttribute('aria-busy', 'false'); }
 }
 form.addEventListener('submit', buscarInformacoes);
-// PageGuard desabilita o submit durante a captura do clique, impedindo a
-// submissão nativa. Tratar o clique também mantém a promise sob sua proteção.
-search.addEventListener('click', buscarInformacoes);
 close.addEventListener('click', cancelar);
 overlay.addEventListener('click', event => { if (event.target === overlay) cancelar(); });
 document.addEventListener('keydown', event => {

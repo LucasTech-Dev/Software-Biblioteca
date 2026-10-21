@@ -171,9 +171,9 @@ class LivroService {
     /**
      * Busca um registro de livro diretamente no Firestore.
      */
-    async buscarRegistroAcervo(supabaseId) {
+    async buscarRegistroAcervo(supabaseId, options) {
         try {
-            return await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
+            return await FirestoreAcervoService.buscarPorSupabaseId(supabaseId, options);
         } catch (error) {
             console.error(`Erro ao buscar registro do acervo para o supabaseId "${supabaseId}":`, error);
             throw error;

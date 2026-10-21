@@ -39,24 +39,68 @@ export class BookRegistration {
     if (this.ocupado) return false;
     this.etapa = 'inicio';
     this.livro = null;
+    this.resultadoCadastro = null;
     return true;
+  }
+  falharCadastro(estado, mensagem, detalhes = {}) {
+    this.resultadoCadastro = { estado, mensagem, livro: this.livro, quantidade: this.quantidade, ...detalhes };
+    // Uma resposta perdida pode esconder uma escrita concluída. Impedir reenvio.
+    if (estado === 'incerto') this.etapa = 'resultado';
+    const error = new Error(mensagem);
+    error.resultado = this.resultadoCadastro;
+    throw error;
   }
   async salvar() {
     if (this.ocupado || this.etapa !== 'confirmacao') return;
     if (!Number.isSafeInteger(this.quantidade) || this.quantidade < 1) throw new Error('Informe uma quantidade inteira maior que zero.');
     this.ocupado = true;
+    this.resultadoCadastro = null;
     try {
       await this.autorizar();
       const duplicados = await this.catalogo.buscarDuplicados(this.livro);
       if (duplicados.length > 1) throw new Error('Há múltiplos registros compatíveis no catálogo. Confira o acervo antes de continuar.');
       let livro = duplicados[0];
       if (livro && await this.acervo.existeNoAcervo(livro.id)) throw new Error('Este livro já está no acervo. Nenhum registro foi alterado.');
-      if (!livro) livro = await this.catalogo.criarLivro(this.livro);
-      // Se a associação falhar, a próxima tentativa reutiliza o registro já criado.
+      const reutilizado = Boolean(livro);
+      if (!livro) {
+        try { livro = await this.catalogo.criarLivro(this.livro); }
+        catch (error) {
+          // Erros explícitos de validação/permissão são recusas. Falhas de
+          // transporte não provam que a escrita deixou de acontecer.
+          const recusado = /^(22|23|42)/.test(String(error.code || ''));
+          this.falharCadastro(recusado ? 'erro' : 'incerto',
+            `Não foi possível obter o registro do catálogo: ${error.message}. ${recusado ? 'A gravação foi recusada.' : 'A resposta pode ter sido perdida. Confira o catálogo antes de tentar novamente.'}`);
+        }
+      }
+      if (livro?.id == null) this.falharCadastro('incerto', 'O catálogo não retornou o ID do livro. Confira os registros antes de tentar novamente.');
+      let erroVinculo;
       try { await this.acervo.adicionarAoAcervo({ supabaseId: livro.id, quantidade: this.quantidade }); }
-      catch (error) { throw new Error(`Livro disponível no catálogo (ID ${livro.id}), mas não foi possível vinculá-lo ao acervo: ${error.message}. Tente novamente; o catálogo será verificado antes da gravação.`); }
+      catch (error) { erroVinculo = error; }
+
+      // Não usar buscarLivroCompleto: ele preenche valores padrão mesmo quando
+      // não há registro físico. Verificar os dois registros reais, sem escrita.
+      const [catalogo, acervo] = await Promise.allSettled([
+        this.catalogo.buscarPorId(livro.id),
+        this.acervo.buscarRegistroAcervo(livro.id, { exigirServidor: true })
+      ]);
+      const presente = (registro, id) => registro != null && String(registro.id) === String(id);
+      const catalogoConfirmado = catalogo.status === 'fulfilled' ? presente(catalogo.value, livro.id) : null;
+      const registro = acervo.status === 'fulfilled' ? acervo.value : null;
+      const acervoConfirmado = acervo.status === 'fulfilled'
+        ? registro != null && String(registro.supabaseId) === String(livro.id) && registro.ativo !== false : null;
+      const quantidadeConfirmada = acervoConfirmado === true && registro.quantidadeTotal === this.quantidade;
+      const detalhes = { id: livro.id, livro: catalogoConfirmado ? catalogo.value : livro,
+        reutilizado, catalogo: catalogoConfirmado, acervo: acervoConfirmado, quantidadeConfirmada };
+      if (catalogoConfirmado !== true || acervoConfirmado !== true || !quantidadeConfirmada) {
+        const parcial = catalogoConfirmado === true && acervo.status === 'fulfilled' && registro === null && erroVinculo;
+        const motivo = erroVinculo?.message || [catalogo, acervo].find(r => r.status === 'rejected')?.reason?.message
+          || 'Os registros ou a quantidade de exemplares não corresponderam ao cadastro solicitado.';
+        this.falharCadastro(parcial ? 'parcial' : 'incerto',
+          `${parcial ? `Livro confirmado no catálogo (ID ${livro.id}), mas não vinculado ao acervo Firebase.` : 'Não foi possível confirmar os dois registros e a quantidade de exemplares.'} ${motivo} Confira o acervo antes de tentar novamente.`, detalhes);
+      }
       this.etapa = 'concluido';
-      return livro;
+      this.resultadoCadastro = { estado: 'sucesso', quantidade: this.quantidade, ...detalhes };
+      return this.resultadoCadastro;
     } finally { this.ocupado = false; }
   }
 }
