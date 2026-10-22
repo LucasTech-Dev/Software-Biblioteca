@@ -86,9 +86,64 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function reservaMoveEstoque(livroId, reservaId, delta) {
+      let antes = get(/databases/$(database)/documents/acervo/$(livroId)).data;
+      let depois = getAfter(/databases/$(database)/documents/acervo/$(livroId)).data;
+      return depois.ultimaReservaId == reservaId
+        && depois.quantidadeDisponivel == antes.quantidadeDisponivel - delta
+        && depois.quantidadeReservada == antes.quantidadeReservada + delta;
+    }
+    function reservaComTrava(reservaId) {
+      let r = request.resource.data;
+      let chave = request.auth.uid + '_' + r.livroId;
+      return r.livroId is string
+        && !exists(/databases/$(database)/documents/reservasAtivas/$(chave))
+        && getAfter(/databases/$(database)/documents/reservasAtivas/$(chave)).data.reservaId == reservaId
+        && reservaMoveEstoque(r.livroId, reservaId, 1);
+    }
     match /acervo/{document} {
       allow read: if isActiveUser();
-      allow create, update, delete: if isProfessor();
+      allow create, delete: if isProfessor();
+      allow update: if isProfessor() || (isAluno() && estoqueDaReserva(document));
+    }
+    function estoqueDaReserva(livroId) {
+      let novo = request.resource.data;
+      let antigo = resource.data;
+      let id = novo.ultimaReservaId;
+      let r = getAfter(/databases/$(database)/documents/reservas/$(id)).data;
+      return novo.diff(antigo).affectedKeys().hasOnly(['quantidadeDisponivel', 'quantidadeReservada', 'status', 'atualizadoEm', 'ultimaReservaId'])
+        && antigo.quantidadeTotal == antigo.quantidadeDisponivel + antigo.quantidadeReservada + antigo.quantidadeEmprestada
+        && novo.quantidadeDisponivel >= 0 && novo.quantidadeReservada >= 0
+        && novo.atualizadoEm == request.time
+        && novo.status == (novo.quantidadeDisponivel > 0 ? 'disponivel' : 'indisponivel')
+        && r.usuarioId == request.auth.uid && r.livroId == livroId
+        && ((r.status == 'PENDENTE'
+            && !exists(/databases/$(database)/documents/reservas/$(id))
+            && antigo.ativo == true
+            && novo.quantidadeDisponivel == antigo.quantidadeDisponivel - 1
+            && novo.quantidadeReservada == antigo.quantidadeReservada + 1)
+          || (r.status == 'CANCELADA'
+            && get(/databases/$(database)/documents/reservas/$(id)).data.status == 'PENDENTE'
+            && novo.quantidadeDisponivel == antigo.quantidadeDisponivel + 1
+            && novo.quantidadeReservada == antigo.quantidadeReservada - 1));
+    }
+    match /reservasAtivas/{chave} {
+      allow get: if isProfessor() || (isAluno() && chave.matches('^' + request.auth.uid + '_.*$'));
+      allow list: if isProfessor();
+      allow create: if isAluno()
+        && request.resource.data.keys().hasOnly(['usuarioId', 'livroId', 'reservaId'])
+        && request.resource.data.usuarioId == request.auth.uid
+        && chave == request.auth.uid + '_' + request.resource.data.livroId
+        && getAfter(/databases/$(database)/documents/reservas/$(request.resource.data.reservaId)).data.usuarioId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/reservas/$(request.resource.data.reservaId)).data.livroId == request.resource.data.livroId
+        && getAfter(/databases/$(database)/documents/reservas/$(request.resource.data.reservaId)).data.status == 'PENDENTE';
+      allow update: if false;
+      allow delete: if isProfessor() || (isAluno() && resource.data.usuarioId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/reservas/$(resource.data.reservaId)).data.status == 'CANCELADA'
+        && get(/databases/$(database)/documents/reservas/$(resource.data.reservaId)).data.status == 'PENDENTE');
+    }
+    match /controleEmprestimos/{uid} {
+      allow read, write: if isProfessor();
     }
 
     // Capas personalizadas são metadados, separados dos exemplares do acervo.
@@ -115,7 +170,9 @@ service cloud.firestore {
       allow create: if isAluno()
         && request.resource.data.usuarioId == request.auth.uid
         && request.resource.data.status == 'PENDENTE'
-        && request.resource.data.professorId == null;
+        && request.resource.data.professorId == null
+        && request.resource.data.dataSolicitacao == request.time
+        && reservaComTrava(document);
 
       // Only professors may approve/reject reservations. Students can only cancel
       // their own still-pending reservation, and cannot alter any other field.
@@ -127,6 +184,8 @@ service cloud.firestore {
           && request.resource.data.usuarioId == resource.data.usuarioId
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
           && request.resource.data.status == 'CANCELADA'
+          && reservaMoveEstoque(resource.data.livroId, document, -1)
+          && !existsAfter(/databases/$(database)/documents/reservasAtivas/$(request.auth.uid + '_' + resource.data.livroId))
         );
 
       allow delete: if false;
