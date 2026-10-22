@@ -1,0 +1,6 @@
+Ferramenta: image_gen integrada (modo padrão da habilidade imagegen).
+Uso: fundo compartilhado das páginas de login e cadastro.
+Nome da escola: texto HTML, preservado fora da imagem para acessibilidade.
+
+Prompt enviado:
+Create a wide landscape photographic background asset for a Brazilian school library website, Escola Riachuelo. Quiet tasteful school library, rows of physical books on shelves and a small stack of books with one open book in lower left foreground, gentle natural window light, subtle depth of field, calm welcoming academic mood. Entire palette subdued desaturated slate blue, dusty blue, muted navy and soft blue gray, extremely restrained saturation, no vivid cobalt or cyan, matte soft lighting. Books visibly readable as shapes along left and right edges, middle area low-detail to sit behind a centered opaque login card. Realistic books, no people, no logos, no text, no lettering, no watermark, no UI. Full bleed wide 16:9 composition. The website will overlay live HTML school name and login form, do not render any title in the image.
