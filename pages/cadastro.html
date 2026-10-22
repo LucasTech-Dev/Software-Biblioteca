@@ -49,11 +49,11 @@
     <!-- Painel direito --> 
     <div class="right-panel">
 
-      <div class="form-box">
+      <form class="form-box" id="cadastro-form">
 
         <div class="form-header">
           <h2>Criar Conta</h2>
-          <p>Preencha os dados para registrar seu acesso</p>
+          <p>Crie sua conta. Depois, confirme o e-mail para liberar o acesso à biblioteca.</p>
         </div>
 
         <!-- Perfis -->
@@ -63,7 +63,8 @@
             type="button"
             class="role-opt"
             id="opt-professor"
-            onclick="selectRole('professor')"
+            aria-pressed="false"
+            disabled
           >
             <div class="role-dot"></div>
 
@@ -77,7 +78,8 @@
             type="button"
             class="role-opt"
             id="opt-aluno"
-            onclick="selectRole('aluno')"
+            aria-pressed="false"
+            disabled
           >
             <div class="role-dot"></div>
 
@@ -88,6 +90,9 @@
           </button>
 
         </div>
+        <p id="role-status" class="role-hint" role="status" aria-live="polite">
+          Use @educar para professor ou @estudante para aluno.
+        </p>
 
         <!-- Nome -->
         <div class="field">
@@ -97,25 +102,29 @@
             type="text"
             id="inp-nome"
             placeholder="Seu nome"
-            autocomplete="off"
+            autocomplete="name" required
+          />
+        </div>
+
+        <!-- Email -->
+        <div class="field">
+
+          <label for="inp-email">E-mail institucional</label>
+
+          <input
+            type="email"
+            id="inp-email"
+            placeholder="nome@educar... ou nome@estudante..."
+            autocomplete="email"
+            required
+            aria-describedby="role-status"
           />
         </div>
 
         <!-- Identificação -->
-        <div class="field-cols">
+        <div class="field-cols single-column" id="identity-fields">
 
-          <div class="field">
-            <label id="lbl-id" for="inp-id">Matrícula</label>
-
-            <input
-              type="text"
-              id="inp-id"
-              placeholder="—"
-              autocomplete="off"
-            />
-          </div>
-
-          <div class="field" id="wrap-turma">
+          <div class="field" id="wrap-turma" hidden>
 
             <label id="lbl-extra" for="inp-turma">Turma</label>
 
@@ -134,6 +143,17 @@
             </div>
           </div>
 
+          <div class="field">
+            <label id="lbl-id" for="inp-id">Matrícula</label>
+
+            <input
+              type="text"
+              id="inp-id"
+              placeholder="Sua matrícula"
+              required
+            />
+          </div>
+
         </div>
 
         <!-- Divider -->
@@ -141,32 +161,27 @@
           <span>Credenciais de acesso</span>
         </div>
 
-        <!-- Email -->
-        <div class="field">
-
-          <label for="inp-email">E-mail institucional</label>
-
-          <input
-            type="email"
-            id="inp-email"
-            placeholder="nome@escola.edu.br"
-            autocomplete="off"
-          />
-        </div>
-
         <!-- Senha -->
-        <div class="field">
+        <div class="field" id="password-field">
 
           <label for="inp-senha">Senha</label>
 
-          <input
-            type="password"
-            id="inp-senha"
-            placeholder="••••••••"
-            oninput="avaliarSenha(this.value)"
-          />
+          <div class="password-input-wrap">
+            <input
+              type="password"
+              id="inp-senha"
+              placeholder="••••••••"
+              aria-describedby="senha-hint lbl-forca"
+              oninput="avaliarSenha(this.value)"
+              required
+              minlength="6"
+              autocomplete="new-password"
+            />
+            <button type="button" class="toggle-password" id="toggle-senha" aria-label="Mostrar senha" aria-controls="inp-senha" aria-pressed="false">Mostrar</button>
+          </div>
 
-          <div class="strength-bar">
+          <p class="field-hint" id="senha-hint">Use pelo menos 6 caracteres.</p>
+          <div class="strength-bar" aria-hidden="true">
             <div class="strength-seg" id="seg1"></div>
             <div class="strength-seg" id="seg2"></div>
             <div class="strength-seg" id="seg3"></div>
@@ -178,29 +193,34 @@
         </div>
 
         <!-- Confirmar senha -->
-        <div class="field">
+        <div class="field" id="confirm-password-field">
 
           <label for="inp-confirma">Confirmar senha</label>
 
-          <input
-            type="password"
-            id="inp-confirma"
-            placeholder="••••••••"
-          />
+          <div class="password-input-wrap">
+            <input
+              type="password"
+              id="inp-confirma"
+              placeholder="••••••••"
+              required
+              minlength="6"
+              autocomplete="new-password"
+            />
+            <button type="button" class="toggle-password" id="toggle-confirma" aria-label="Mostrar confirmação da senha" aria-controls="inp-confirma" aria-pressed="false">Mostrar</button>
+          </div>
         </div>
 
         <!-- Botão -->
         <button
-          type="button"
+          type="submit"
           class="btn-submit"
           id="btn-cadastrar"
-          onclick="handleCadastro()"
         >
           Criar conta
         </button>
 
         <!-- Feedback -->
-        <div id="msg-feedback" class="msg"></div>
+        <div id="msg-feedback" class="msg" role="status" aria-live="polite" tabindex="-1"></div>
 
         <!-- Footer -->
         <div class="help-text">
@@ -208,7 +228,7 @@
           <a href="login.html">Entrar no sistema</a>
         </div>
 
-      </div>
+      </form>
     </div>
   </div>
 

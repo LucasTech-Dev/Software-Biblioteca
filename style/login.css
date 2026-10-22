@@ -425,3 +425,6 @@ body {
         z-index: 10;
     }
 }
+
+.role-opt:disabled { opacity: 1; cursor: default; }
+.role-hint { color: var(--muted, #66625d); font-size: 13px; line-height: 1.5; margin: 0 0 20px; }

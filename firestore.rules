@@ -10,16 +10,22 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
     }
 
-    function isProfessor() {
+    // Missing status fields on older accounts keep their original active state.
+    function isActiveUser() {
       return isAuthenticated()
+        && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && userDoc().perfil == 'professor';
+        && userDoc().get('ativo', true) == true
+        && userDoc().get('bloqueado', false) == false
+        && userDoc().perfil in ['aluno', 'professor'];
+    }
+
+    function isProfessor() {
+      return isActiveUser() && userDoc().perfil == 'professor';
     }
 
     function isAluno() {
-      return isAuthenticated()
-        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
-        && userDoc().perfil == 'aluno';
+      return isActiveUser() && userDoc().perfil == 'aluno';
     }
 
     function isOwner(userId) {
@@ -31,14 +37,32 @@ service cloud.firestore {
         && request.resource.data.email == resource.data.email;
     }
 
-    match /usuarios/{userId} {
-      allow read: if isAuthenticated() && (isProfessor() || isOwner(userId));
+    function isProfessorEmail(email) {
+      return email is string
+        && email.matches('^[^@\\s]+@(educar|educar\\.rs\\.gov\\.br)$');
+    }
 
-      // Public registration may create only an aluno profile for the authenticated UID.
+    function isStudentEmail(email) {
+      return email is string
+        && email.matches('^[^@\\s]+@(estudante|estudante\\.rs\\.gov\\.br)$');
+    }
+
+    match /usuarios/{userId} {
+      // Own profile remains readable so login can explain a blocked account.
+      allow get: if isOwner(userId) || isProfessor();
+      allow list: if isProfessor();
+
+      // Self-registration: the institutional email determines the profile.
       allow create: if isOwner(userId)
+        && request.resource.data.ativo == true
+        && request.resource.data.bloqueado == false
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.perfil == 'aluno'
-        && request.resource.data.email == request.auth.token.email;
+        && request.resource.data.email == request.auth.token.email
+        && (
+          (request.resource.data.perfil == 'aluno' && isStudentEmail(request.auth.token.email))
+          || (request.resource.data.perfil == 'professor'
+            && isProfessorEmail(request.auth.token.email))
+        );
 
       // Professors may only change operational status fields, never identity or role.
       allow update: if isProfessor()
@@ -48,7 +72,7 @@ service cloud.firestore {
 
       // A student may update only their own profile/display fields and client-side
       // UI state. Counters, role, identity and authorization fields are protected.
-      allow update: if isOwner(userId)
+      allow update: if isAluno() && isOwner(userId)
         && request.resource.data.perfil == resource.data.perfil
         && request.resource.data.perfil == 'aluno'
         && keepsUserIdentity()
@@ -63,12 +87,12 @@ service cloud.firestore {
     }
 
     match /acervo/{document} {
-      allow read: if isAuthenticated();
+      allow read: if isActiveUser();
       allow create, update, delete: if isProfessor();
     }
 
     match /reservas/{document} {
-      allow read: if isAuthenticated() && (isProfessor() || isOwner(resource.data.usuarioId));
+      allow read: if isActiveUser() && (isProfessor() || isOwner(resource.data.usuarioId));
 
       // A student can create only a reservation owned by themselves and with the
       // expected initial state. Authorization fields are server-controlled.
@@ -93,7 +117,7 @@ service cloud.firestore {
     }
 
     match /emprestimos/{document} {
-      allow read: if isAuthenticated() && (isProfessor() || isOwner(resource.data.usuarioId));
+      allow read: if isActiveUser() && (isProfessor() || isOwner(resource.data.usuarioId));
 
       allow create: if isProfessor();
 
@@ -112,17 +136,17 @@ service cloud.firestore {
     }
 
     match /notificacoes/{document} {
-      allow read: if isAuthenticated() && isOwner(resource.data.usuarioId);
+      allow read: if isActiveUser() && isOwner(resource.data.usuarioId);
       allow create: if isProfessor();
 
       // A user may only mark their own notification as read.
-      allow update: if isAuthenticated()
+      allow update: if isActiveUser()
         && isOwner(resource.data.usuarioId)
         && request.resource.data.usuarioId == resource.data.usuarioId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lida'])
         && request.resource.data.lida == true;
 
-      allow delete: if isAuthenticated() && isOwner(resource.data.usuarioId);
+      allow delete: if isActiveUser() && isOwner(resource.data.usuarioId);
     }
 
     match /logs/{document} {

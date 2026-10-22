@@ -141,7 +141,7 @@ body {
     display: flex;
     justify-content: center;
     align-items: center;
-    cursor: pointer;
+    cursor: default;
     transition: all .25s ease;
     text-align: center;
     width: 100%;
@@ -149,9 +149,8 @@ body {
     outline: none;
 }
 
-.role-opt:hover {
-    transform: translateY(-2px);
-    border-color: var(--navy);
+.role-opt:disabled {
+    opacity: 1;
 }
 
 .role-opt.active {
@@ -190,6 +189,14 @@ body {
 
 .role-opt.active .role-text span {
     color: #d4c089;
+}
+
+.role-hint {
+    min-height: 18px;
+    margin: -12px 0 18px;
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
 }
 
 /* ── CAMPOS ── */
@@ -239,6 +246,35 @@ body {
     color: #999;
 }
 
+.password-input-wrap {
+    position: relative;
+}
+
+.password-input-wrap input {
+    padding-right: 82px;
+}
+
+.toggle-password {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+    border: 0;
+    padding: 6px;
+    background: transparent;
+    color: var(--navy);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.toggle-password:focus-visible {
+    outline: 2px solid var(--navy);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
 .select-wrap {
     position: relative;
 }
@@ -261,6 +297,10 @@ body {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+}
+
+.field-cols.single-column {
+    grid-template-columns: 1fr;
 }
 
 /* ── FORÇA DA SENHA ── */
@@ -363,6 +403,32 @@ body {
     transform: none;
 }
 
+.btn-google {
+    background: #fff;
+    color: #1f2937;
+    border: 1px solid var(--border);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
+}
+
+.btn-google:hover:not(:disabled) {
+    background: #f8fafc;
+    box-shadow: 0 5px 14px rgba(15, 23, 42, .12);
+    filter: none;
+}
+
+.btn-google span {
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: #fff;
+    color: #4285f4;
+    font-size: 18px;
+    font-weight: 700;
+}
+
 /* ── FEEDBACK ── */
 .msg {
     display: none;
@@ -439,4 +505,18 @@ body {
     .field-cols {
         grid-template-columns: 1fr;
     }
+}
+/* Acessibilidade e uso em telas pequenas */
+[hidden] { display: none !important; }
+.field-hint { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.role-hint { font-size: 13px; line-height: 1.5; }
+.toggle-password { min-height: 44px; }
+.btn-submit:focus-visible, .help-text a:focus-visible { outline: 3px solid #9a7220; outline-offset: 4px; }
+@media (max-width: 420px) {
+  .right-panel { padding: 1rem; }
+  .role-text strong { font-size: 21px; }
+  .field input, .field select { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
 }

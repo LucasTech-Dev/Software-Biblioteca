@@ -278,7 +278,7 @@ test('confirmação do Firestore retorna registro real ou ausência após respos
 });
 
 // Executa o serviço real com um cliente Supabase inteiramente simulado.
-async function supabaseFixture(rows = [], erro = null) {
+async function supabaseFixture(rows = [], erro = null, erroAcesso = null) {
   const chamadas = [], context = vm.createContext({ console });
   const supabase = { from(table) {
     const q = { select(fields) { chamadas.push(['select', table, fields]); return q; },
@@ -289,7 +289,9 @@ async function supabaseFixture(rows = [], erro = null) {
   const source = await readFile(new URL('../firebase/services/SupabaseLivroService.js', import.meta.url), 'utf8');
   const module = new vm.SourceTextModule(source, { context });
   await module.link(async spec => {
-    const exports = spec === '../supabase.js' ? { supabase } : await import('../firebase/services/BookEnrichmentService.js');
+    const exports = spec === '../supabase.js' ? { supabase }
+      : spec === '../verifiedAccess.js' ? { exigirProfessorVerificado: async () => { if (erroAcesso) throw erroAcesso; } }
+      : await import('../firebase/services/BookEnrichmentService.js');
     return new vm.SyntheticModule(Object.keys(exports), function () { for (const [k, v] of Object.entries(exports)) this.setExport(k, v); }, { context });
   });
   await module.evaluate(); return { service: module.namespace.default, chamadas };
@@ -316,4 +318,11 @@ test('serviço propaga erros de leitura e mantém whitelist das seis colunas na 
   const payload = y.chamadas.find(c => c[0] === 'insert')[1][0];
   assert.deepEqual(Object.keys(payload).sort(), ['autores', 'capa', 'categorias', 'descricao', 'isbn', 'titulo']);
   assert.equal(payload.isbn, null);
+});
+
+
+test('inserção no catálogo pelo aplicativo exige acesso verificado antes de enviar dados', async () => {
+  const x = await supabaseFixture([], null, new Error('Aguardando verificação'));
+  await assert.rejects(x.service.criarLivro({ titulo: 'Livro' }), /Aguardando verificação/);
+  assert.equal(x.chamadas.some(([acao]) => acao === 'insert'), false);
 });
