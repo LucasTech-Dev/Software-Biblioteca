@@ -1,0 +1,180 @@
+import { before, after, beforeEach, test } from 'node:test';
+import { readFile } from 'node:fs/promises';
+import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+
+let env;
+const perfil = (uid, papel = 'aluno', extra = {}) => ({
+  uid, email: `${uid}@${papel === 'professor' ? 'educar' : 'estudante'}.rs.gov.br`,
+  perfil: papel, ativo: true, bloqueado: false, ...extra
+});
+const banco = uid => env.authenticatedContext(uid, { email_verified: true }).firestore();
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-biblioteca-permissoes',
+    firestore: { rules: await readFile(new URL('../../firestore.rules', import.meta.url), 'utf8') }
+  });
+});
+after(async () => { await env?.cleanup(); });
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    const dados = {
+      'usuarios/aluno': perfil('aluno'),
+      'usuarios/outro': perfil('outro'),
+      'usuarios/professor': perfil('professor', 'professor'),
+      'usuarios/aluno-bloqueado': perfil('aluno-bloqueado', 'aluno', { bloqueado: true }),
+      'usuarios/professor-bloqueado': perfil('professor-bloqueado', 'professor', { bloqueado: true }),
+      'usuarios/aluno-inativo': perfil('aluno-inativo', 'aluno', { ativo: false }),
+      'usuarios/professor-inativo': perfil('professor-inativo', 'professor', { ativo: false }),
+      'acervo/livro': { titulo: 'Livro', quantidade: 3 },
+      'reservas/reserva': { usuarioId: 'aluno', status: 'PENDENTE', professorId: null },
+      'emprestimos/emprestimo': { usuarioId: 'aluno', status: 'ATIVO', visivelAluno: true },
+      'notificacoes/notificacao': { usuarioId: 'aluno', lida: false },
+      'logs/log': { acao: 'teste' },
+      'configuracoes/geral': { limite: 3 }
+    };
+    for (const uid of ['aluno-bloqueado', 'professor-bloqueado', 'aluno-inativo', 'professor-inativo']) {
+      dados[`reservas/${uid}`] = { usuarioId: uid, status: 'PENDENTE', professorId: null };
+      dados[`emprestimos/${uid}`] = { usuarioId: uid, visivelAluno: true };
+      dados[`notificacoes/${uid}`] = { usuarioId: uid, lida: false };
+    }
+    await Promise.all(Object.entries(dados).map(([path, data]) => setDoc(doc(db, path), data)));
+  });
+});
+
+test('sem autenticação não acessa dados ou cria perfis', async () => {
+  const db = env.unauthenticatedContext().firestore();
+  for (const path of ['usuarios/aluno', 'acervo/livro', 'reservas/reserva', 'emprestimos/emprestimo', 'notificacoes/notificacao', 'logs/log', 'configuracoes/geral']) {
+    await assertFails(getDoc(doc(db, path)));
+  }
+  await assertFails(setDoc(doc(db, 'usuarios/novo'), perfil('novo')));
+});
+
+test('aluno lê seus dados, mas não dados de outro aluno ou lista de usuários', async () => {
+  const db = banco('aluno');
+  for (const path of ['usuarios/aluno', 'acervo/livro', 'reservas/reserva', 'emprestimos/emprestimo', 'notificacoes/notificacao']) {
+    await assertSucceeds(getDoc(doc(db, path)));
+  }
+  await assertFails(getDoc(doc(db, 'usuarios/outro')));
+  await assertFails(getDocs(collection(db, 'usuarios')));
+  const outro = banco('outro');
+  for (const path of ['reservas/reserva', 'emprestimos/emprestimo', 'notificacoes/notificacao']) {
+    await assertFails(getDoc(doc(outro, path)));
+  }
+});
+
+test('aluno não altera acervo, empréstimos, permissões ou aprova reservas', async () => {
+  const db = banco('aluno');
+  await assertFails(updateDoc(doc(db, 'acervo/livro'), { quantidade: 999 }));
+  await assertFails(setDoc(doc(db, 'emprestimos/novo'), { usuarioId: 'aluno' }));
+  await assertFails(updateDoc(doc(db, 'emprestimos/emprestimo'), { status: 'DEVOLVIDO' }));
+  await assertFails(updateDoc(doc(db, 'reservas/reserva'), { status: 'APROVADA' }));
+  await assertFails(updateDoc(doc(db, 'usuarios/aluno'), { perfil: 'professor' }));
+  await assertFails(updateDoc(doc(db, 'usuarios/aluno'), { bloqueado: true }));
+  await assertFails(updateDoc(doc(db, 'usuarios/outro'), { ativo: false }));
+  await assertFails(setDoc(doc(db, 'logs/novo'), { acao: 'teste' }));
+  await assertFails(updateDoc(doc(db, 'configuracoes/geral'), { limite: 99 }));
+});
+
+test('aluno reserva e cancela somente em seu nome', async () => {
+  const db = banco('aluno');
+  await assertSucceeds(setDoc(doc(db, 'reservas/nova'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
+  await assertFails(setDoc(doc(db, 'reservas/forjada'), { usuarioId: 'outro', status: 'PENDENTE', professorId: null }));
+  await assertFails(updateDoc(doc(banco('outro'), 'reservas/reserva'), { status: 'CANCELADA' }));
+  await assertSucceeds(updateDoc(doc(db, 'reservas/reserva'), { status: 'CANCELADA' }));
+});
+
+test('professor ativo gerencia acervo, empréstimos, reservas e bloqueia usuários', async () => {
+  const db = banco('professor');
+  await assertSucceeds(getDocs(collection(db, 'usuarios')));
+  await assertSucceeds(updateDoc(doc(db, 'acervo/livro'), { quantidade: 4 }));
+  await assertSucceeds(setDoc(doc(db, 'emprestimos/novo'), { usuarioId: 'aluno' }));
+  await assertSucceeds(updateDoc(doc(db, 'reservas/reserva'), { status: 'APROVADA' }));
+  await assertSucceeds(updateDoc(doc(db, 'usuarios/aluno'), { bloqueado: true }));
+  await assertFails(getDoc(doc(banco('aluno'), 'acervo/livro')));
+  await assertFails(updateDoc(doc(db, 'usuarios/outro'), { perfil: 'professor' }));
+});
+
+for (const uid of ['aluno-bloqueado', 'professor-bloqueado', 'aluno-inativo', 'professor-inativo']) {
+  test(`${uid} só pode consultar seu próprio perfil, sem acessar ou alterar dados`, async () => {
+    const db = banco(uid);
+    await assertSucceeds(getDoc(doc(db, `usuarios/${uid}`)));
+    for (const path of ['usuarios/outro', 'acervo/livro', 'reservas/reserva', 'emprestimos/emprestimo', 'notificacoes/notificacao', 'logs/log', 'configuracoes/geral']) {
+      await assertFails(getDoc(doc(db, path)));
+    }
+    for (const colecao of ['reservas', 'emprestimos', 'notificacoes']) {
+      await assertFails(getDoc(doc(db, `${colecao}/${uid}`)));
+    }
+    await assertFails(updateDoc(doc(db, `reservas/${uid}`), { status: 'CANCELADA' }));
+    await assertFails(updateDoc(doc(db, `emprestimos/${uid}`), { visivelAluno: false }));
+    await assertFails(updateDoc(doc(db, `notificacoes/${uid}`), { lida: true }));
+    await assertFails(deleteDoc(doc(db, `notificacoes/${uid}`)));
+    await assertFails(updateDoc(doc(db, `usuarios/${uid}`), { nome: 'Novo nome' }));
+    await assertFails(getDocs(collection(db, 'usuarios')));
+    await assertFails(updateDoc(doc(db, `usuarios/${uid}`), { ativo: true, bloqueado: false }));
+    await assertFails(updateDoc(doc(db, 'usuarios/outro'), { ativo: false }));
+    await assertFails(updateDoc(doc(db, 'acervo/livro'), { quantidade: 999 }));
+    await assertFails(setDoc(doc(db, 'reservas/nova'), { usuarioId: uid, status: 'PENDENTE', professorId: null }));
+    await assertFails(setDoc(doc(db, 'emprestimos/novo'), { usuarioId: uid }));
+    await assertFails(deleteDoc(doc(db, 'emprestimos/emprestimo')));
+    await assertFails(updateDoc(doc(db, 'reservas/reserva'), { status: 'APROVADA' }));
+    await assertFails(setDoc(doc(db, 'notificacoes/nova'), { usuarioId: uid }));
+    await assertFails(setDoc(doc(db, 'logs/novo'), { acao: 'teste' }));
+    await assertFails(updateDoc(doc(db, 'configuracoes/geral'), { limite: 99 }));
+  });
+}
+
+test('cadastro continua aberto por domínio, sem verificação externa de e-mail', async () => {
+  for (const papel of ['aluno', 'professor']) {
+    const dados = perfil(`novo-${papel}`, papel);
+    const db = env.authenticatedContext(dados.uid, { email: dados.email, email_verified: false }).firestore();
+    await assertSucceeds(setDoc(doc(db, `usuarios/${dados.uid}`), dados));
+  }
+  const dados = perfil('forjado');
+  const db = env.authenticatedContext(dados.uid, { email: dados.email }).firestore();
+  await assertFails(setDoc(doc(db, 'usuarios/forjado'), { ...dados, perfil: 'professor' }));
+  await assertFails(setDoc(doc(db, 'usuarios/outra-pessoa'), { ...dados, uid: 'outra-pessoa' }));
+});
+
+
+test('desativação afeta sessão existente e pode ser revertida por professor ativo', async () => {
+  const aluno = banco('aluno');
+  const professor = banco('professor');
+  await assertSucceeds(getDoc(doc(aluno, 'acervo/livro')));
+  await assertSucceeds(updateDoc(doc(professor, 'usuarios/aluno'), { ativo: false }));
+  await assertFails(getDoc(doc(aluno, 'acervo/livro')));
+  await assertFails(updateDoc(doc(aluno, 'usuarios/aluno'), { ativo: true }));
+  await assertSucceeds(updateDoc(doc(professor, 'usuarios/aluno'), { ativo: true }));
+  await assertSucceeds(getDoc(doc(aluno, 'acervo/livro')));
+});
+
+
+for (const uid of ['aluno', 'professor']) {
+  test(`${uid} não verificado não pode operar mesmo com perfil ativo`, async () => {
+    const db = env.authenticatedContext(uid, { email_verified: false }).firestore();
+    await assertSucceeds(getDoc(doc(db, `usuarios/${uid}`)));
+    await assertFails(getDoc(doc(db, 'acervo/livro')));
+    await assertFails(getDoc(doc(db, 'reservas/reserva')));
+    await assertFails(getDoc(doc(db, 'emprestimos/emprestimo')));
+    await assertFails(getDoc(doc(db, 'notificacoes/notificacao')));
+    await assertFails(getDocs(collection(db, 'usuarios')));
+    await assertFails(setDoc(doc(db, 'reservas/nao-confirmada'), { usuarioId: uid, status: 'PENDENTE', professorId: null }));
+    await assertFails(setDoc(doc(db, 'emprestimos/nao-confirmado'), { usuarioId: uid }));
+    await assertFails(setDoc(doc(db, 'acervo/nao-confirmado'), { titulo: 'Livro' }));
+    await assertFails(updateDoc(doc(db, `usuarios/${uid}`), { nome: 'Novo nome' }));
+    await assertFails(updateDoc(doc(db, 'usuarios/outro'), { ativo: false }));
+    await assertFails(updateDoc(doc(db, 'reservas/reserva'), { status: 'APROVADA' }));
+    await assertFails(deleteDoc(doc(db, 'emprestimos/emprestimo')));
+  });
+}
+
+test('confirmação libera operações com token atualizado e não libera contas bloqueadas', async () => {
+  const pendente = env.authenticatedContext('aluno', { email_verified: false }).firestore();
+  await assertFails(getDoc(doc(pendente, 'acervo/livro')));
+  const confirmado = banco('aluno');
+  await assertSucceeds(getDoc(doc(confirmado, 'acervo/livro')));
+  await assertSucceeds(setDoc(doc(confirmado, 'reservas/confirmada'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
+  await assertFails(getDoc(doc(banco('aluno-bloqueado'), 'acervo/livro')));
+});

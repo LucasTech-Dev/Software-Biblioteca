@@ -1,6 +1,7 @@
 import {
 
-  signInWithEmailAndPassword
+  signInWithEmailAndPassword,
+  signOut
 
 }
 
@@ -12,6 +13,10 @@ from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 // ========================================
 
 import { auth } from "../firebase/auth.js";
+import { db } from "../firebase/firestore.js";
+import { doc, getDocFromServer } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
+import { destinoPerfilLogin } from "./loginAccess.js";
+import { identificarPerfilEmail, preverPerfilEmail } from "./registrationProfile.js";
 
 // ========================================
 // CONTROLE DE PERFIL
@@ -43,54 +48,23 @@ togglePassword?.addEventListener("click", () => {
 // SELECIONAR PERFIL
 // ========================================
 
-window.selectRole = function (r) {
+function atualizarPerfil() {
+  role = preverPerfilEmail(inp.value);
+  for (const perfil of ["professor", "aluno"]) {
+    const caixa = document.getElementById(`opt-${perfil}`);
+    caixa.classList.toggle("active", role === perfil);
+    caixa.setAttribute("aria-pressed", String(role === perfil));
+  }
+  document.getElementById("role-status").textContent = role
+    ? `Perfil identificado: ${role === "professor" ? "Professor" : "Aluno"}.`
+    : "";
+}
 
-  role = r;
-
-
-  document
-    .getElementById("opt-professor")
-    .classList.toggle(
-      "active",
-      r === "professor"
-    );
-
-
-  document
-    .getElementById("opt-aluno")
-    .classList.toggle(
-      "active",
-      r === "aluno"
-    );
-
-
+inp.addEventListener("input", () => {
   clearError();
-
-
-  if (r === "professor") {
-
-    lbl.textContent =
-      "E-mail Institucional";
-
-    inp.placeholder =
-      "Ex: professor@educar.rs.gov.br";
-
-    inp.type = "email";
-  }
-
-  else {
-
-    lbl.textContent =
-      "E-mail Institucional";
-
-    inp.placeholder =
-      "Ex: aluno@estudante.rs.gov.br";
-
-    inp.type = "email";
-  }
-};
-
-
+  atualizarPerfil();
+});
+atualizarPerfil();
 
 // ========================================
 // LIMPAR ERRO
@@ -168,20 +142,7 @@ function showError(message) {
 
 window.handleLogin =
 async function () {
-
-
-  // =====================================
-  // VERIFICA PERFIL
-  // =====================================
-
-  if (!role) {
-
-    window.showAppMessage?.(
-      "Selecione o perfil antes de continuar."
-    );
-
-    return;
-  }
+  if (document.getElementById("btn-entrar").disabled) return;
 
 
   // =====================================
@@ -198,8 +159,7 @@ async function () {
   const senha =
     document
       .getElementById("inp-senha")
-      .value
-      .trim();
+      .value;
 
 
 
@@ -221,55 +181,13 @@ async function () {
 
 
 
-  // =====================================
-  // VALIDAR PROFESSOR
-  // =====================================
-
-  if (
-
-    role === "professor"
-
-    &&
-
-    !id.includes("@educar")
-
-  ) {
-
-    showError(
-
-      "Email inválido. O email do professor deve conter @educar."
-
-    );
-
+  atualizarPerfil();
+  const perfilLogin = identificarPerfilEmail(id);
+  if (!perfilLogin) {
+    showError("Informe seu e-mail institucional @educar ou @estudante completo.");
+    inp.focus();
     return;
   }
-
-
-
-  // =====================================
-  // VALIDAR ALUNO
-  // =====================================
-
-  if (
-
-    role === "aluno"
-
-    &&
-
-    !id.includes("@estudante")
-
-  ) {
-
-    showError(
-
-      "Email inválido. O email do aluno deve conter @estudante."
-
-    );
-
-    return;
-  }
-
-
 
   // =====================================
   // BOTÃO
@@ -292,6 +210,7 @@ async function () {
   // LOGIN FIREBASE
   // =====================================
 
+  let autenticado = false;
   try {
 
     const response =
@@ -306,91 +225,36 @@ async function () {
       );
 
 
-    console.log(
-      "login sucesso"
-    );
-
-
-    console.log(
-      response.user
-    );
-
-
-
-    // ===================================
-    // REDIRECIONAMENTO
-    // ===================================
-
-    if (role === "professor") {
-
-      window.location.href =
-        "telaProfessor.html";
-    }
-
-    else if (role === "aluno") {
-
-      window.location.href =
-        "indexTelaAluno.html";
-    }
+    autenticado = true;
+    const snapshot = await getDocFromServer(doc(db, "usuarios", response.user.uid));
+    const destino = destinoPerfilLogin(snapshot.exists() ? snapshot.data() : null, response.user.emailVerified);
+    window.location.href = destino;
 
   }
 
 
   catch (error) {
 
-    console.log(error);
-
-
-    let mensagem =
-      "Usuário ou senha inválidos.";
-
-
-
-    switch (error.code) {
-
-
-      case "auth/user-not-found":
-
-        mensagem =
-          "Nenhum usuário encontrado com esse email.";
-
-        break;
-
-
-
-      case "auth/wrong-password":
-
-        mensagem =
-          "Senha incorreta.";
-
-        break;
-
-
-
-      case "auth/invalid-email":
-
-        mensagem =
-          "Formato de email inválido.";
-
-        break;
-
-
-
-      case "auth/too-many-requests":
-
-        mensagem =
-          "Muitas tentativas. Tente novamente mais tarde.";
-
-        break;
-
-
-
-      default:
-
-        mensagem =
-          error.message;
+    if (autenticado) {
+      try { await signOut(auth); }
+      catch (logoutError) { console.error("Não foi possível encerrar a sessão:", logoutError); }
     }
 
+    const mensagens = {
+      "auth/user-not-found": "E-mail ou senha incorretos.",
+      "auth/wrong-password": "E-mail ou senha incorretos.",
+      "auth/invalid-credential": "E-mail ou senha incorretos.",
+      "auth/invalid-email": "Confira o formato do e-mail.",
+      "auth/too-many-requests": "Muitas tentativas. Aguarde um pouco e tente novamente.",
+      "auth/network-request-failed": "Sem conexão. Confira sua internet e tente novamente.",
+      "auth/user-disabled": "Seu acesso está desativado. Procure a biblioteca.",
+      "access/blocked": "Seu acesso está bloqueado ou desativado. Procure a biblioteca.",
+      "access/missing-profile": "Sua conta não possui cadastro na biblioteca. Procure a biblioteca.",
+      "access/invalid-profile": "Seu perfil de acesso precisa ser corrigido. Procure a biblioteca.",
+      "permission-denied": "Não foi possível consultar seu cadastro. Procure a biblioteca.",
+      "unavailable": "Não foi possível conectar ao banco. Tente novamente."
+    };
+    const mensagem = mensagens[error.code] || "Não foi possível entrar. Tente novamente.";
 
     window.showAppMessage?.(mensagem);
 

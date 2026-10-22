@@ -1,3 +1,4 @@
+import { exigirProfessorVerificado } from "../verifiedAccess.js";
 import { supabase } from "../supabase.js";
 import { normalizar, isbnCanonico } from "./BookEnrichmentService.js";
 
@@ -138,6 +139,7 @@ class SupabaseLivroService {
      * Registra um novo livro global no catálogo do Supabase.
      */
     async criarLivro(livro) {
+        await exigirProfessorVerificado();
         // Envia apenas as colunas válidas existentes no banco
         const payload = {
             titulo: livro.titulo,
