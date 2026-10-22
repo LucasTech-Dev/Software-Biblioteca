@@ -17,12 +17,13 @@
     h1, h2, .font-serif { font-family: 'Playfair Display', serif; }
     
     /* Tom de azul institucional */
-    .bg-escola-blue { background-color: #21408E; }
-    .text-escola-blue { color: #21408E; }
+    .bg-escola-blue { background-color: #38566d; }
+    .text-escola-blue { color: #38566d; }
   </style>
+  <link rel="stylesheet" href="../style/internal.css">
 </head>
 
-<body class="bg-base-200 min-h-screen flex flex-col">
+<body class="app-internal bg-base-200 min-h-screen flex flex-col">
 
   <section class="bg-escola-blue text-white py-6 px-8 shadow-md">
     <div class="container mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -42,7 +43,7 @@
           Atualizar
         </button>
 
-        <a href="telaProfessor.html" class="btn btn-sm btn-outline text-white hover:bg-white hover:text-[#21408E] font-normal border-white/50">
+        <a href="telaProfessor.html" class="btn btn-sm btn-outline text-white hover:bg-white hover:text-[#38566d] font-normal border-white/50">
           <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 mr-1">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
           </svg>
@@ -63,17 +64,17 @@
               <label class="label" for="diasEmprestimo">
                 <span class="label-text font-semibold uppercase text-xs tracking-wide">Dias de empréstimo padrão</span>
               </label>
-              <input type="number" id="diasEmprestimo" class="input input-bordered w-full bg-base-200 focus:outline-none focus:border-[#21408E] focus:ring-1 focus:ring-[#21408E]" min="1" max="60">
+              <input type="number" id="diasEmprestimo" class="input input-bordered w-full bg-base-200 focus:outline-none focus:border-[#38566d] focus:ring-1 focus:ring-[#38566d]" min="1" max="60">
             </div>
             <div class="form-control">
               <label class="label" for="maxLivros">
                 <span class="label-text font-semibold uppercase text-xs tracking-wide">Máximo de livros</span>
               </label>
-              <input type="number" id="maxLivros" class="input input-bordered w-full bg-base-200 focus:outline-none focus:border-[#21408E] focus:ring-1 focus:ring-[#21408E]" min="1" max="20">
+              <input type="number" id="maxLivros" class="input input-bordered w-full bg-base-200 focus:outline-none focus:border-[#38566d] focus:ring-1 focus:ring-[#38566d]" min="1" max="20">
             </div>
           </div>
           <div class="card-actions justify-end mt-4">
-            <button class="btn border-none text-white hover:opacity-90" style="background-color: #21408E;" id="btnSalvarRegras">Salvar Regras</button>
+            <button class="btn border-none text-white hover:opacity-90" style="background-color: #38566d;" id="btnSalvarRegras">Salvar Regras</button>
           </div>
         </div>
       </section>
@@ -83,7 +84,7 @@
           <h2 class="card-title font-serif text-xl text-neutral-800 mb-2">Backup Automático</h2>
           
           <div class="flex items-center gap-4 bg-base-200 p-4 rounded-lg mb-4">
-            <div class="w-3 h-3 rounded-full bg-[#21408E] animate-pulse"></div>
+            <div class="w-3 h-3 rounded-full bg-[#38566d] animate-pulse"></div>
             <div class="flex-1">
               <p class="text-[10px] font-bold uppercase text-base-content/60 tracking-wider">Último backup</p>
               <p class="text-sm font-semibold" id="ultimoBackup">Nenhum backup recente</p>
@@ -95,8 +96,8 @@
           </div>
 
           <div class="card-actions justify-end">
-            <button class="btn btn-outline" style="color: #21408E; border-color: #21408E;" id="btnBaixar">Baixar Backup</button>
-            <button class="btn border-none text-white hover:opacity-90" style="background-color: #21408E;" id="btnBackup">Fazer Backup Agora</button>
+            <button class="btn btn-outline" style="color: #38566d; border-color: #38566d;" id="btnBaixar">Baixar Backup</button>
+            <button class="btn border-none text-white hover:opacity-90" style="background-color: #38566d;" id="btnBackup">Fazer Backup Agora</button>
           </div>
         </div>
       </section>
