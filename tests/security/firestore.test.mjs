@@ -1,7 +1,7 @@
 import { before, after, beforeEach, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 
 let env;
 const perfil = (uid, papel = 'aluno', extra = {}) => ({
@@ -177,4 +177,33 @@ test('confirmação libera operações com token atualizado e não libera contas
   await assertSucceeds(getDoc(doc(confirmado, 'acervo/livro')));
   await assertSucceeds(setDoc(doc(confirmado, 'reservas/confirmada'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
   await assertFails(getDoc(doc(banco('aluno-bloqueado'), 'acervo/livro')));
+});
+
+
+const capa = (uid = 'professor') => ({ livroId: 'livro', imagem: 'https://capas.test/livro.jpg', atualizadoPor: uid, atualizadoEm: serverTimestamp() });
+
+test('somente professor ativo e verificado pode salvar capa; aluno pode consultar', async () => {
+  const professor = banco('professor');
+  await assertSucceeds(setDoc(doc(professor, 'capasLivros/livro'), capa()));
+  await assertSucceeds(getDoc(doc(banco('aluno'), 'capasLivros/livro')));
+  await assertSucceeds(updateDoc(doc(professor, 'capasLivros/livro'), { imagem: 'data:image/jpeg;base64,YWJjZA==', atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(banco('aluno'), 'capasLivros/livro'), capa('aluno')));
+  for (const uid of ['professor-bloqueado', 'professor-inativo']) {
+    await assertFails(setDoc(doc(banco(uid), 'capasLivros/livro'), capa(uid)));
+    await assertFails(getDoc(doc(banco(uid), 'capasLivros/livro')));
+  }
+  const naoVerificado = env.authenticatedContext('professor', { email_verified: false }).firestore();
+  await assertFails(setDoc(doc(naoVerificado, 'capasLivros/livro'), capa()));
+  await assertFails(getDoc(doc(naoVerificado, 'capasLivros/livro')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'capasLivros/livro')));
+});
+
+test('capa exige imagem segura, tamanho limitado e autoria correta sem outros campos', async () => {
+  const db = banco('professor');
+  for (const imagem of ['javascript:alert(1)', 'data:image/svg+xml;base64,YWJjZA==', 'http://capas.test/a.jpg', 'data:image/jpeg;base64,' + 'A'.repeat(240000)]) {
+    await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), imagem }));
+  }
+  await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), quantidadeTotal: 99 }));
+  await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), atualizadoPor: 'outro' }));
+  await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), livroId: 'outro-livro' }));
 });

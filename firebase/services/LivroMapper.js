@@ -36,7 +36,7 @@ class LivroMapper {
      * Junta um livro do Supabase com seu respectivo registro
      * do acervo (Firestore).
      */
-    mapear(livroSupabase, livroAcervo = null) {
+    mapear(livroSupabase, livroAcervo = null, capaPersonalizada = null) {
 
         const tituloTratado = this._obterTituloValido(livroSupabase, livroAcervo);
 
@@ -82,7 +82,7 @@ class LivroMapper {
 
             desc: livroSupabase.descricao ?? "",
 
-            capa: livroSupabase.capa ?? "",
+            capa: capaPersonalizada || livroAcervo?.capa || livroSupabase.capa || "",
 
             fonte: livroSupabase.fonte ?? "",
 

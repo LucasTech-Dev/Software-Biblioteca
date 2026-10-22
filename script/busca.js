@@ -1,3 +1,5 @@
+import { imagemCapa, carregarCapas } from './bookCovers.js';
+import { adicionarEditorCapa } from './coverEditor.js';
 import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
@@ -80,7 +82,8 @@ async function carregarLivros() {
       isbn: livro.isbn || "-",
       emoji: livro.emoji || "📖",
       cor: livro.cor || "#E8EDFF",
-      capa: livro.capa || `https://covers.openlibrary.org/b/isbn/${livro.isbn}-M.jpg?default=false`,
+      capa: livro.capa || '',
+      autores: livro.autores || [],
       editora: livro.editora || "-",
       desc: livro.desc || livro.descricao || "Nenhuma sinopse cadastrada para este exemplar."
     }));
@@ -128,7 +131,7 @@ function renderBooks() {
     return `
       <div class="book-card" onclick="openModal('${b.id}')" style="cursor: pointer;">
         <div class="book-cover" style="background:${b.cor};">
-           <img src="${b.capa}" alt="${b.title}" onerror="this.style.display='none'; this.parentElement.textContent='${b.emoji}'" style="width:100%;height:100%;object-fit:cover;">
+           ${imagemCapa(b, b.id)}
         </div>
 
         <div class="book-info">
@@ -149,6 +152,7 @@ function renderBooks() {
     `;
   }).join('');
 
+  carregarCapas(container, new Map(pagina.map(b => [String(b.id), b])));
   renderPaginacao(BOOKS_FILTRADOS.length);
 }
 
@@ -280,7 +284,7 @@ async function openModal(id) {
   document.getElementById('modal-body').innerHTML = `
     <div class="modal-book-header">
       <div class="modal-cover" style="background:${l.cor}">
-        <img src="${l.capa}" alt="${l.title}" onerror="this.style.display='none'; this.parentElement.textContent='${l.emoji}'" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">
+        ${imagemCapa(l, l.id)}
       </div>
       <div class="modal-book-meta">
         <div class="modal-category">${l.category}</div>
@@ -310,6 +314,17 @@ async function openModal(id) {
     </div>
   `;
 
+  const modal = document.getElementById('modal-body');
+  const mapa = new Map([[String(l.id), l]]);
+  carregarCapas(modal, mapa);
+  adicionarEditorCapa(modal, l, (imagem, atualizarModal) => {
+    l.capa = imagem;
+    renderBooks();
+    if (!atualizarModal) return;
+    const cover = modal.querySelector('.modal-cover');
+    cover.innerHTML = imagemCapa(l, l.id);
+    carregarCapas(cover, mapa);
+  });
   document.getElementById('modal-overlay').classList.add('open');
 }
 window.openModal = openModal;

@@ -91,6 +91,22 @@ service cloud.firestore {
       allow create, update, delete: if isProfessor();
     }
 
+    // Capas personalizadas são metadados, separados dos exemplares do acervo.
+    match /capasLivros/{livroId} {
+      allow read: if isActiveUser();
+      allow create, update: if isProfessor()
+        && request.resource.data.keys().hasOnly(['livroId', 'imagem', 'atualizadoPor', 'atualizadoEm'])
+        && request.resource.data.livroId is string
+        && request.resource.data.livroId == livroId
+        && request.resource.data.atualizadoPor == request.auth.uid
+        && request.resource.data.atualizadoEm == request.time
+        && request.resource.data.imagem is string
+        && request.resource.data.imagem.size() <= 240000
+        && (request.resource.data.imagem.matches('^https://[^\\s]+$')
+          || request.resource.data.imagem.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$'));
+      allow delete: if isProfessor();
+    }
+
     match /reservas/{document} {
       allow read: if isActiveUser() && (isProfessor() || isOwner(resource.data.usuarioId));
 
