@@ -1,4 +1,5 @@
 import CoverService, { capaInicial, capaSegura } from '../firebase/services/BookCoverService.js';
+const CAPA_PADRAO = new URL('../assets/images/livro-sem-capa.png', import.meta.url).href;
 const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function imagemCapa(book, key) {
@@ -12,7 +13,7 @@ export function carregarCapas(root, books) {
     const placeholder = img.parentElement.querySelector('.cover-placeholder');
     const tentadas = new Set();
     const tentar = url => new Promise(resolve => {
-      url = capaSegura(url);
+      url = url === CAPA_PADRAO ? CAPA_PADRAO : capaSegura(url);
       if (!url || tentadas.has(url)) return resolve(false);
       tentadas.add(url);
       const timer = setTimeout(() => { img.onload = img.onerror = null; img.removeAttribute('src'); resolve(false); }, 10000);
@@ -36,6 +37,10 @@ export function carregarCapas(root, books) {
         return;
       }
     } catch { /* O catálogo continua utilizável quando a fonte externa falha. */ }
+    if (!img.isConnected) return;
+    img.alt = 'Imagem padrão para livro sem capa';
+    img.title = 'Capa original indisponível. Imagem padrão da biblioteca.';
+    if (await tentar(CAPA_PADRAO)) return;
     if (placeholder) { placeholder.textContent = 'Capa indisponível'; placeholder.removeAttribute('aria-hidden'); }
     img.hidden = true;
   }
