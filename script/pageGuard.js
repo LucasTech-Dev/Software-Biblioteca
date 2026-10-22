@@ -740,7 +740,7 @@
 
 // Todas as páginas operacionais compartilham a exigência de confirmação.
 if (window.location.pathname.includes("/pages/") &&
-    !/\/(login|cadastro|verificarEmail)\.html$/.test(window.location.pathname)) {
+    !/\/(login|cadastro|verificarEmail)(?:\.html)?\/?$/i.test(window.location.pathname)) {
   window.PageGuard.hold();
   import("./verifiedPageGuard.js").catch(error => {
     console.error("Falha ao verificar acesso:", error);
