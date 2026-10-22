@@ -45,10 +45,20 @@ async function pagina(t, config = {}) {
         : { title: livro.title, authors: ['Machado de Assis'], isbn: '9788535902778' };
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
     }
+    if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('/firebase-firestore.js')) return js(`
+      export const doc = (...args) => args;
+      export async function getDocFromServer() {
+        return { exists: () => true, data: () => ({ perfil: window.__config.role || 'professor', ativo: true, bloqueado: false }) };
+      }
+    `);
     if (url.hostname === 'www.gstatic.com') return js(`
+      export async function reload() {}
+      export async function signOut(auth) { auth.currentUser = null; }
+
       export function onAuthStateChanged(auth, callback, error) {
         setTimeout(() => {
-          if (window.__config.authError) return error(new Error('Falha de autenticação'));
+          // O cenário authError isola o tratamento de erro do controller do cadastro.
+          if (window.__config.authError && error) return error(new Error('Falha de autenticação'));
           callback(auth.currentUser);
         }, window.__config.authDelay || 0);
       }
@@ -57,8 +67,9 @@ async function pagina(t, config = {}) {
       contentType: 'text/css', body: await readFile(new URL('../../style/output.css', import.meta.url), 'utf8')
     });
     if (url.hostname !== 'biblioteca.test') return route.fulfill({ body: '' });
+    if (url.pathname === '/firebase/firestore.js') return js('export const db = {};');
     if (url.pathname === '/firebase/auth.js') return js(`
-      export const auth = window.__auth = { currentUser: window.__config.signedOut ? null : { uid: 'professor-teste' } };
+      export const auth = window.__auth = { currentUser: window.__config.signedOut ? null : { uid: 'professor-teste', emailVerified: true, async getIdToken() { return 'token-simulado'; } } };
     `);
     if (url.pathname === '/firebase/services/UsuarioService.js') return js(`
       export default { async obterUsuario() {
@@ -163,7 +174,7 @@ test('falha de perfil mantém bloqueio e informa erro', async t => {
   assert.match(await x.page.locator('#book-status').textContent(), /Perfil indisponível/);
 });
 
-test('falha na inicialização da autenticação libera a tela com erro e bloqueia a busca', async t => {
+test('falha no observador de autenticação do cadastro exibe erro e bloqueia a busca', async t => {
   const x = await pagina(t, { authError: true });
   assert.equal(await x.button.isDisabled(), true);
   assert.match(await x.page.locator('#book-status').textContent(), /Falha de autenticação/);

@@ -95,7 +95,7 @@ class LivroService {
 
     /**
      * Retorna um livro completo (Supabase + Firestore).
-     * AUTO-HEALING: Se o livro ainda não estiver no Firestore, gera os dados padrões dele.
+     * Sem registro físico, o livro fica sem exemplares disponíveis.
      */
     async buscarLivroCompleto(supabaseId) {
         try {
@@ -106,9 +106,9 @@ class LivroService {
             const mapeado = LivroMapper.mapear(livroSupabase, livroAcervo, capa);
             return {
                 ...mapeado,
-                status: livroAcervo?.status ?? "disponivel",
-                quantidadeTotal: livroAcervo?.quantidadeTotal ?? 1,
-                quantidadeDisponivel: livroAcervo?.quantidadeDisponivel ?? 1,
+                status: livroAcervo?.status ?? "fora_do_acervo",
+                quantidadeTotal: livroAcervo?.quantidadeTotal ?? 0,
+                quantidadeDisponivel: livroAcervo?.quantidadeDisponivel ?? 0,
                 quantidadeReservada: livroAcervo?.quantidadeReservada ?? 0,
                 quantidadeEmprestada: livroAcervo?.quantidadeEmprestada ?? 0
             };
@@ -133,7 +133,7 @@ class LivroService {
             // Filtra o catálogo para manter apenas livros com título válido
             const catalogoFiltrado = livrosCatalogo.filter(livro => ehTituloValido(livro.titulo));
 
-            const livrosAcervo = await FirestoreAcervoService.listar().catch(() => []);
+            const livrosAcervo = await FirestoreAcervoService.listar();
             const capas = await CapasService.listar().catch(error => { console.warn('Capas personalizadas indisponíveis:', error.code || error.message); return new Map(); });
             const indiceAcervo = new Map(
                 livrosAcervo
@@ -145,9 +145,9 @@ class LivroService {
                 const acervo = indiceAcervo.get(livro.id);
                 return {
                     ...LivroMapper.mapear(livro, acervo, capas.get(String(livro.id))),
-                    status: acervo?.status ?? "disponivel",
-                    quantidadeTotal: acervo?.quantidadeTotal ?? 1,
-                    quantidadeDisponivel: acervo?.quantidadeDisponivel ?? 1,
+                    status: acervo?.status ?? "fora_do_acervo",
+                    quantidadeTotal: acervo?.quantidadeTotal ?? 0,
+                    quantidadeDisponivel: acervo?.quantidadeDisponivel ?? 0,
                     quantidadeReservada: acervo?.quantidadeReservada ?? 0,
                     quantidadeEmprestada: acervo?.quantidadeEmprestada ?? 0
                 };
@@ -232,104 +232,6 @@ class LivroService {
         }
     }
 
-    // ====================================================
-    // MÉTODOS DE ORQUESTRAÇÃO DE RESERVAS E EMPRÉSTIMOS
-    // ====================================================
-
-    /**
-     * Reserva um exemplar do livro.
-     * AUTO-HEALING: Se o livro não existir no Firestore, cria o registro automaticamente.
-     */
-    async reservarExemplar(supabaseId) {
-        let livro = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
-
-        // Se o livro ainda não existe no Firestore, criamos ele dinamicamente com 1 cópia padrão
-        if (!livro) {
-            const livroCatalogo = await SupabaseLivroService.buscarPorId(supabaseId);
-
-            if (!livroCatalogo) {
-                throw new Error("Livro não encontrado no catálogo geral do Supabase.");
-            }
-
-            await FirestoreAcervoService.adicionar({
-                supabaseId: livroCatalogo.id,
-                isbn: livroCatalogo.isbn,
-                titulo: livroCatalogo.titulo,
-                autores: livroCatalogo.autores ?? [],
-                editora: livroCatalogo.editora ?? "",
-                capa: livroCatalogo.capa ?? "",
-                quantidadeTotal: 1,
-                quantidadeDisponivel: 1,
-                quantidadeReservada: 0,
-                quantidadeEmprestada: 0,
-                status: "disponivel",
-                ativo: true
-            });
-
-            // Recupera o documento recém-criado do acervo do Firestore
-            livro = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
-        }
-
-        await FirestoreAcervoService.atualizar(livro.id, {
-            quantidadeDisponivel: livro.quantidadeDisponivel - 1,
-            quantidadeReservada: livro.quantidadeReservada + 1,
-            status: (livro.quantidadeDisponivel - 1) > 0 ? "disponivel" : "indisponivel"
-        });
-    }
-
-    /**
-     * Cancela uma reserva.
-     */
-    async cancelarReserva(supabaseId) {
-        const livro = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
-
-        if (!livro) {
-            throw new Error("Livro não encontrado.");
-        }
-
-        await FirestoreAcervoService.atualizar(livro.id, {
-            quantidadeDisponivel: livro.quantidadeDisponivel + 1,
-            quantidadeReservada: Math.max(livro.quantidadeReservada - 1, 0),
-            status: (livro.quantidadeDisponivel + 1) > 0 ? "disponivel" : "indisponivel"
-        });
-    }
-
-    /**
-     * Converte uma reserva em empréstimo.
-     */
-    async emprestarExemplar(supabaseId) {
-        const livro = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
-
-        if (!livro) {
-            throw new Error("Livro não encontrado.");
-        }
-
-        await FirestoreAcervoService.atualizar(livro.id, {
-            quantidadeReservada: Math.max(livro.quantidadeReservada - 1, 0),
-            quantidadeEmprestada: livro.quantidadeEmprestada + 1,
-            status: "emprestado"
-        });
-    }
-
-    /**
-     * Registra a devolução de um exemplar.
-     */
-    async devolverExemplar(supabaseId) {
-        const livro = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
-
-        if (!livro) {
-            throw new Error("Livro não encontrado.");
-        }
-
-        const emprestados = Math.max(livro.quantidadeEmprestada - 1, 0);
-        const disponiveis = livro.quantidadeDisponivel + 1;
-
-        await FirestoreAcervoService.atualizar(livro.id, {
-            quantidadeEmprestada: emprestados,
-            quantidadeDisponivel: disponiveis,
-            status: disponiveis > 0 ? "disponivel" : "indisponivel"
-        });
-    }
 }
 
 export default new LivroService();

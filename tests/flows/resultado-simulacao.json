@@ -1,0 +1,174 @@
+[
+  {
+    "cenario": "Cadastro",
+    "resultado": "sucesso",
+    "estado": {
+      "total": 2,
+      "disponiveis": 2,
+      "reservados": 0,
+      "emprestados": 0,
+      "reservas": [],
+      "emprestimos": []
+    }
+  },
+  {
+    "cenario": "Fluxo completo",
+    "etapas": [
+      {
+        "etapa": "Cadastro",
+        "ok": true,
+        "estado": {
+          "total": 2,
+          "disponiveis": 2,
+          "reservados": 0,
+          "emprestados": 0,
+          "reservas": [],
+          "emprestimos": []
+        }
+      },
+      {
+        "etapa": "Reserva",
+        "ok": true,
+        "resultado": {
+          "id": "zEg3G2hjUgWEPGnCxtGn"
+        },
+        "estado": {
+          "total": 2,
+          "disponiveis": 1,
+          "reservados": 1,
+          "emprestados": 0,
+          "reservas": [
+            {
+              "id": "zEg3G2hjUgWEPGnCxtGn",
+              "status": "PENDENTE"
+            }
+          ],
+          "emprestimos": []
+        }
+      },
+      {
+        "etapa": "Retirada",
+        "ok": true,
+        "resultado": {
+          "id": "riisz4hv1KuCGz5Hqlvh"
+        },
+        "estado": {
+          "total": 2,
+          "disponiveis": 1,
+          "reservados": 0,
+          "emprestados": 1,
+          "reservas": [
+            {
+              "id": "zEg3G2hjUgWEPGnCxtGn",
+              "status": "APROVADA"
+            }
+          ],
+          "emprestimos": [
+            {
+              "id": "riisz4hv1KuCGz5Hqlvh",
+              "status": "EMPRESTADO"
+            }
+          ]
+        }
+      },
+      {
+        "etapa": "Devolução",
+        "ok": true,
+        "resultado": true,
+        "estado": {
+          "total": 2,
+          "disponiveis": 2,
+          "reservados": 0,
+          "emprestados": 0,
+          "reservas": [
+            {
+              "id": "zEg3G2hjUgWEPGnCxtGn",
+              "status": "CONCLUIDA"
+            }
+          ],
+          "emprestimos": [
+            {
+              "id": "riisz4hv1KuCGz5Hqlvh",
+              "status": "DEVOLVIDO"
+            }
+          ]
+        }
+      }
+    ],
+    "operacoesRecusadas": []
+  },
+  {
+    "cenario": "Retirada direta",
+    "ok": true,
+    "resultado": {
+      "id": "QkyyoyKd8vuvE1FTp3ds"
+    },
+    "estado": {
+      "total": 2,
+      "disponiveis": 1,
+      "reservados": 0,
+      "emprestados": 1,
+      "reservas": [],
+      "emprestimos": [
+        {
+          "id": "QkyyoyKd8vuvE1FTp3ds",
+          "status": "EMPRESTADO"
+        }
+      ]
+    }
+  },
+  {
+    "cenario": "Repetição de reserva",
+    "tentativas": [
+      {
+        "ok": true,
+        "resultado": {
+          "id": "TE7wpJF4nGpI8XW0q078"
+        }
+      },
+      {
+        "ok": false,
+        "erro": "Você já possui uma reserva ativa deste livro."
+      }
+    ],
+    "estado": {
+      "total": 2,
+      "disponiveis": 1,
+      "reservados": 1,
+      "emprestados": 0,
+      "reservas": [
+        {
+          "id": "TE7wpJF4nGpI8XW0q078",
+          "status": "PENDENTE"
+        }
+      ],
+      "emprestimos": []
+    }
+  },
+  {
+    "cenario": "Devolução isolada",
+    "primeira": {
+      "ok": true,
+      "resultado": true
+    },
+    "segunda": {
+      "ok": false,
+      "erro": "Este livro já foi devolvido."
+    },
+    "estado": {
+      "total": 2,
+      "disponiveis": 2,
+      "reservados": 0,
+      "emprestados": 0,
+      "reservas": [],
+      "emprestimos": [
+        {
+          "id": "retirada-isolada",
+          "status": "DEVOLVIDO"
+        }
+      ]
+    },
+    "notificacoes": 1,
+    "logs": 1
+  }
+]
