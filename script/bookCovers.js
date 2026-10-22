@@ -1,0 +1,43 @@
+import CoverService, { capaInicial, capaSegura } from '../firebase/services/BookCoverService.js';
+const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+export function imagemCapa(book, key) {
+  return `<span class="cover-placeholder" aria-hidden="true">📖</span><img data-book-cover="${escape(key)}" alt="${escape(`Capa de ${book.titulo || book.title || 'livro'}`)}" hidden loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+}
+export function carregarCapas(root, books) {
+  async function iniciar(img) {
+    img.loading = 'eager';
+    const book = books.get(img.dataset.bookCover);
+    if (!book || !img.isConnected) return;
+    const placeholder = img.parentElement.querySelector('.cover-placeholder');
+    const tentadas = new Set();
+    const tentar = url => new Promise(resolve => {
+      url = capaSegura(url);
+      if (!url || tentadas.has(url)) return resolve(false);
+      tentadas.add(url);
+      const timer = setTimeout(() => { img.onload = img.onerror = null; img.removeAttribute('src'); resolve(false); }, 10000);
+      img.onload = () => {
+        clearTimeout(timer);
+        // Algumas fontes devolvem um pixel vazio em vez de 404.
+        const ok = img.naturalWidth > 5 && img.naturalHeight > 5;
+        img.hidden = !ok;
+        if (placeholder) placeholder.hidden = ok;
+        resolve(ok);
+      };
+      img.onerror = () => { clearTimeout(timer); img.hidden = true; resolve(false); };
+      img.src = url;
+    });
+    if (await tentar(capaInicial(book))) return;
+    try {
+      const found = await CoverService.buscar(book);
+      if (!img.isConnected) return;
+      if (found && await tentar(found.url)) {
+        img.title = found.edicaoConfirmada ? 'Capa encontrada pelo ISBN.' : 'Capa da obra encontrada por título e autor; a edição pode variar.';
+        return;
+      }
+    } catch { /* O catálogo continua utilizável quando a fonte externa falha. */ }
+    if (placeholder) { placeholder.textContent = 'Capa indisponível'; placeholder.removeAttribute('aria-hidden'); }
+    img.hidden = true;
+  }
+  for (const img of root.querySelectorAll('[data-book-cover]')) iniciar(img);
+}

@@ -1,3 +1,5 @@
+import { imagemCapa, carregarCapas } from './bookCovers.js';
+import { adicionarEditorCapa } from './coverEditor.js';
 import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
@@ -141,12 +143,11 @@ function renderGrid() {
     const idParaClicar = l.supabaseId || l.id;
     const cor = l.cor || '#E8EDFF';
     const emoji = l.emoji || '📖';
-    const capaUrl = l.capa || `https://covers.openlibrary.org/b/isbn/${l.isbn}-M.jpg?default=false`;
 
     return `
     <div class="book-card" style="animation-delay:${(i*0.04)+0.04}s" onclick="openModal('${idParaClicar}')">
       <div class="book-cover" style="background:${cor}">
-        <img src="${capaUrl}" alt="${l.titulo}" onerror="this.style.display='none'; this.parentElement.textContent='${emoji}'" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">
+        ${imagemCapa(l, idParaClicar)}
         <div class="book-cover-overlay"></div>
       </div>
       <div class="book-info">
@@ -158,6 +159,7 @@ function renderGrid() {
     `;
   }).join('');
 
+  carregarCapas(grid, new Map(pagina.map(l => [String(l.supabaseId || l.id), l])));
   renderPaginacao(todos.length);
 }
 window.renderGrid = renderGrid;
@@ -281,14 +283,13 @@ async function openModal(id) {
   const categoriaDisplay = l.categoria || 'Geral';
   const cor = l.cor || '#E8EDFF';
   const emoji = l.emoji || '📖';
-  const capaUrl = l.capa || `https://covers.openlibrary.org/b/isbn/${l.isbn}-M.jpg?default=false`;
 
   const isCarregando = reservasEmAndamento.has(reserveId);
 
   document.getElementById('modal-body').innerHTML = `
     <div class="modal-book-header">
       <div class="modal-cover" style="background:${cor}">
-        <img src="${capaUrl}" alt="${l.titulo}" onerror="this.style.display='none'; this.parentElement.textContent='${emoji}'" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">
+        ${imagemCapa(l, reserveId)}
       </div>
       <div class="modal-book-meta">
         <div class="modal-category">${categoriaDisplay}</div>
@@ -318,6 +319,17 @@ async function openModal(id) {
     </div>
   `;
 
+  const modal = document.getElementById('modal-body');
+  const mapa = new Map([[String(reserveId), l]]);
+  carregarCapas(modal, mapa);
+  adicionarEditorCapa(modal, l, (imagem, atualizarModal) => {
+    l.capa = imagem;
+    renderGrid();
+    if (!atualizarModal) return;
+    const cover = modal.querySelector('.modal-cover');
+    cover.innerHTML = imagemCapa(l, reserveId);
+    carregarCapas(cover, mapa);
+  });
   document.getElementById('modal-overlay').classList.add('open');
 }
 window.openModal = openModal;

@@ -1,3 +1,4 @@
+import CapasService from './CapasService.js';
 /*
 ====================================================
 LivroService
@@ -101,7 +102,8 @@ class LivroService {
             const livroSupabase = await SupabaseLivroService.buscarPorId(supabaseId);
             const livroAcervo = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
 
-            const mapeado = LivroMapper.mapear(livroSupabase, livroAcervo);
+            const capa = await CapasService.obter(supabaseId).catch(() => '');
+            const mapeado = LivroMapper.mapear(livroSupabase, livroAcervo, capa);
             return {
                 ...mapeado,
                 status: livroAcervo?.status ?? "disponivel",
@@ -132,6 +134,7 @@ class LivroService {
             const catalogoFiltrado = livrosCatalogo.filter(livro => ehTituloValido(livro.titulo));
 
             const livrosAcervo = await FirestoreAcervoService.listar().catch(() => []);
+            const capas = await CapasService.listar().catch(error => { console.warn('Capas personalizadas indisponíveis:', error.code || error.message); return new Map(); });
             const indiceAcervo = new Map(
                 livrosAcervo
                     .filter(livro => livro && livro.supabaseId !== null && livro.supabaseId !== undefined)
@@ -141,7 +144,7 @@ class LivroService {
             return catalogoFiltrado.map(livro => {
                 const acervo = indiceAcervo.get(livro.id);
                 return {
-                    ...LivroMapper.mapear(livro, acervo),
+                    ...LivroMapper.mapear(livro, acervo, capas.get(String(livro.id))),
                     status: acervo?.status ?? "disponivel",
                     quantidadeTotal: acervo?.quantidadeTotal ?? 1,
                     quantidadeDisponivel: acervo?.quantidadeDisponivel ?? 1,
