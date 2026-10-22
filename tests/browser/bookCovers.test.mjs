@@ -36,6 +36,7 @@ async function abrir(t, config = {}) {
       export function doc() { return {}; }
       export async function getDocFromServer() { return { exists: () => true, data: () => ({ perfil: window.__config.role || 'professor', ativo: true, bloqueado: false }) }; }
     `);
+    if (u.hostname === 'biblioteca.test' && u.pathname === '/assets/images/livro-sem-capa.png') return route.fulfill({ body: await readFile(new URL('../../assets/images/livro-sem-capa.png', import.meta.url)), contentType: 'image/png' });
     if (u.hostname !== 'biblioteca.test') return route.fulfill({ body: '' });
     if (u.pathname === '/script/verifiedPageGuard.js') return js('window.PageGuard.ready();');
     if (u.pathname === '/firebase/auth.js') return js(`export const auth = { currentUser: { uid: 'teste', email: 'teste@educar.rs.gov.br', emailVerified: true, async getIdToken() {} } };`);
@@ -73,8 +74,9 @@ test('falha da imagem por ISBN recupera capa alternativa e reutiliza cache no mo
 
 test('não usa capa de outro autor e mantém catálogo utilizável', async t => {
   const { page } = await abrir(t, { book: { isbn: '' }, wrongAuthor: true });
-  await page.waitForFunction(() => document.querySelector('.cover-placeholder').textContent === 'Capa indisponível');
-  assert.equal(await page.locator('#books-grid img').isVisible(), false);
+  await page.locator('#books-grid img').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#books-grid img').getAttribute('src'), /assets\/images\/livro-sem-capa.png$/);
+  assert.equal(await page.locator('#books-grid img').getAttribute('alt'), 'Imagem padrão para livro sem capa');
   await page.locator('.book-card').click();
   assert.equal(await page.locator('#modal-overlay').evaluate(el => el.classList.contains('open')), true);
 });

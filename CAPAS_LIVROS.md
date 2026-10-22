@@ -1,6 +1,6 @@
 # Capas do catálogo
 
-As páginas Acervo e Busca mostram primeiro a capa salva. Quando ela falta ou falha, tentam a capa por ISBN e consultam os metadados da Open Library e da BrasilAPI. A busca por título e autor exige correspondência normalizada de ambos; resultados ambíguos não são escolhidos automaticamente. Uma capa encontrada pelo nome da obra pode pertencer a outra edição, conforme indicado na imagem.
+As páginas Acervo e Busca mostram primeiro a capa salva. Quando nenhuma capa confiável é encontrada, usam a imagem padrão local `assets/images/livro-sem-capa.png`, indicada pelo responsável da biblioteca: https://simpleset.leitura.com.br/capas/9786500417555.jpg. A imagem padrão não é gravada como capa verdadeira do livro. Quando ela falta ou falha, tentam a capa por ISBN e consultam os metadados da Open Library e da BrasilAPI. A busca por título e autor exige correspondência normalizada de ambos; resultados ambíguos não são escolhidos automaticamente. Uma capa encontrada pelo nome da obra pode pertencer a outra edição, conforme indicado na imagem.
 
 A consulta acontece nos livros da página atual e não bloqueia a navegação. Resultados ficam em cache no navegador por sete dias; ausência confirmada fica em cache por uma hora. Falhas de conexão não são gravadas como ausência. As buscas bibliográficas são enfileiradas, sem varrer o catálogo inteiro em massa. Capas automáticas não modificam título, autor, ISBN, estoque ou o banco de dados.
 
