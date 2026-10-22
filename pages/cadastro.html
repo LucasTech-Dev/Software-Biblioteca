@@ -5,6 +5,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="stylesheet" href="../style/login.css" />
   <link rel="stylesheet" href="../style/cadastro.css" />
   <script src="../script/pageGuard.js"></script>
 
@@ -18,41 +19,19 @@
   
 </head>
 
-<body>
+<body class="login-page cadastro-page">
 
-  <div class="lb-card">
+  <main class="login-layout">
+    <header class="login-brand">
+      <h1>Escola Riachuelo</h1>
+      <p>Biblioteca Escolar · Seu próximo capítulo começa aqui.</p>
+    </header>
 
-    <!-- Painel esquerdo -->
-    <div class="left-panel">
+    <form class="form-box" id="cadastro-form" aria-labelledby="cadastro-title">
 
-      <div class="left-pattern"></div>
-
-      <div class="left-top">
-        <h1 class="left-title">
-          Biblioteca<br />
-          Escolar
-        </h1>
-
-        <p class="left-desc">
-          Sistema integrado de gestão de acervo e empréstimos.
-        </p>
-      </div>
-
-      <div class="left-bottom">
-        <p class="left-quote">
-          "Um livro é um sonho que você segura nas mãos."
-        </p>
-      </div>
-
-    </div>
-
-    <!-- Painel direito --> 
-    <div class="right-panel">
-
-      <form class="form-box" id="cadastro-form">
 
         <div class="form-header">
-          <h2>Criar Conta</h2>
+          <h2 id="cadastro-title">Crie sua conta</h2>
           <p>Crie sua conta. Depois, confirme o e-mail para liberar o acesso à biblioteca.</p>
         </div>
 
@@ -90,9 +69,7 @@
           </button>
 
         </div>
-        <p id="role-status" class="role-hint" role="status" aria-live="polite">
-          Use @educar para professor ou @estudante para aluno.
-        </p>
+        <p id="role-status" class="role-hint" role="status" aria-live="polite"></p>
 
         <!-- Nome -->
         <div class="field">
@@ -228,9 +205,9 @@
           <a href="login.html">Entrar no sistema</a>
         </div>
 
-      </form>
-    </div>
-  </div>
+    </form>
+    <p class="login-caption">Instituto Estadual Riachuelo · Biblioteca Online</p>
+  </main>
 
  <script type="module" src="../script/cadastro.js"></script>
 

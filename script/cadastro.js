@@ -66,7 +66,7 @@ function atualizarPerfil() {
   } else {
     roleStatus.textContent = emailInput.value.trim()
       ? "E-mail institucional não reconhecido. Use um endereço @educar ou @estudante."
-      : "Use @educar para professor ou @estudante para aluno. Confirme o e-mail após criar a conta para liberar o acesso.";
+      : "";
   }
 
   document.getElementById("identity-fields").classList.toggle("single-column", !ehAluno);

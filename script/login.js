@@ -57,7 +57,7 @@ function atualizarPerfil() {
   }
   document.getElementById("role-status").textContent = role
     ? `Perfil identificado: ${role === "professor" ? "Professor" : "Aluno"}.`
-    : "O perfil será identificado pelo e-mail: @educar para professor ou @estudante para aluno.";
+    : "";
 }
 
 inp.addEventListener("input", () => {
