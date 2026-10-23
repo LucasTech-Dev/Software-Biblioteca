@@ -82,6 +82,7 @@ test('credenciais inválidas não consultam o banco', async () => {
   assert.equal(login.window.location.href, '');
   assert.equal(login.chamadas.some(([acao]) => acao === 'servidor'), false);
   assert.equal(login.elemento('btn-entrar').disabled, false);
+  assert.equal(login.elemento('msg-feedback').textContent, 'E-mail ou senha incorretos.');
 });
 
 

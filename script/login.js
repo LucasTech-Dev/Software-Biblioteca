@@ -33,6 +33,7 @@ const inp =
   document.getElementById("inp-id");
 
 const inpSenha = document.getElementById("inp-senha");
+const feedback = document.getElementById("msg-feedback");
 const togglePassword = document.getElementById("toggle-password");
 
 togglePassword?.addEventListener("click", () => {
@@ -65,12 +66,24 @@ inp.addEventListener("input", () => {
   atualizarPerfil();
 });
 atualizarPerfil();
+inpSenha.addEventListener("input", clearError);
+
+function mostrarFeedback(mensagem) {
+  feedback.textContent = mensagem;
+  feedback.focus();
+}
 
 // ========================================
 // LIMPAR ERRO
 // ========================================
 
 function clearError() {
+  feedback.textContent = '';
+  for (const input of [inp, inpSenha]) {
+    input.setAttribute('aria-invalid', 'false');
+    input.classList.toggle('input-error', false);
+  }
+
 
   const campo =
     document.getElementById("inp-id");
@@ -107,6 +120,7 @@ function showError(message) {
 
 
   campo.style.borderColor = "red";
+  campo.setAttribute("aria-invalid", "true");
 
 
   const msg =
@@ -169,9 +183,7 @@ async function () {
 
   if (!id || !senha) {
 
-    window.showAppMessage?.(
-      "Preencha todos os campos."
-    );
+    mostrarFeedback("Preencha o e-mail e a senha para entrar.");
 
     return;
   }
@@ -244,6 +256,7 @@ async function () {
       "auth/user-not-found": "E-mail ou senha incorretos.",
       "auth/wrong-password": "E-mail ou senha incorretos.",
       "auth/invalid-credential": "E-mail ou senha incorretos.",
+      "auth/invalid-login-credentials": "E-mail ou senha incorretos.",
       "auth/invalid-email": "Confira o formato do e-mail.",
       "auth/too-many-requests": "Muitas tentativas. Aguarde um pouco e tente novamente.",
       "auth/network-request-failed": "Sem conexão. Confira sua internet e tente novamente.",
@@ -254,9 +267,17 @@ async function () {
       "permission-denied": "Não foi possível consultar seu cadastro. Procure a biblioteca.",
       "unavailable": "Não foi possível conectar ao banco. Tente novamente."
     };
-    const mensagem = mensagens[error.code] || "Não foi possível entrar. Tente novamente.";
+    const mensagem = mensagens[error?.code] || "Não foi possível entrar. Tente novamente.";
 
-    window.showAppMessage?.(mensagem);
+    const credenciaisInvalidas = ['auth/user-not-found', 'auth/wrong-password', 'auth/invalid-credential', 'auth/invalid-login-credentials'].includes(error?.code);
+    if (credenciaisInvalidas) {
+      for (const input of [inp, inpSenha]) {
+        input.setAttribute('aria-invalid', 'true');
+        input.classList.toggle('input-error', true);
+      }
+    }
+    mostrarFeedback(mensagem);
+    if (!credenciaisInvalidas) window.showAppMessage?.(mensagem);
 
 
     btn.textContent =
