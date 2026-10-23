@@ -23,6 +23,7 @@ async function pagina(t, config = {}) {
   page.on('console', message => {
     if (message.type() !== 'error') return;
     if (config.apiError && message.text().includes('status of 503')) return;
+    if (config.capaOpenQuebrada && message.text().includes('404')) return;
     erros.push(message.text());
   });
   await page.addInitScript(config => {
@@ -38,13 +39,15 @@ async function pagina(t, config = {}) {
       estados.push(await page.locator('#search-book').evaluate(button => ({ disabled: button.disabled, text: button.textContent })));
       if (config.apiError) return route.fulfill({ status: 503, body: 'indisponível' });
       if (config.delay) await new Promise(resolve => setTimeout(resolve, config.delay));
-      const livro = { title: 'Dom Casmurro', authors: [{ name: 'Machado de Assis' }] };
+      const livro = { title: 'Dom Casmurro', authors: [{ name: 'Machado de Assis' }], ...(config.capaOpenQuebrada ? { cover: { large: 'https://capas.test/quebrada.jpg' } } : {}) };
       const data = config.empty ? (url.pathname === '/search.json' ? { docs: [] } : {})
         : url.pathname === '/search.json' ? { docs: [{ title: livro.title, author_name: ['Machado de Assis'] }] }
         : url.hostname === 'openlibrary.org' ? { 'ISBN:9788535902778': livro }
-        : { title: livro.title, authors: ['Machado de Assis'], isbn: '9788535902778' };
+        : { title: livro.title, authors: ['Machado de Assis'], isbn: '9788535902778', ...(config.complemento ? { cover_url: 'https://capas.test/capa.jpg', synopsis: 'Sinopse vinda da BrasilAPI' } : {}) };
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
     }
+    if (url.hostname === 'capas.test' && url.pathname === '/quebrada.jpg') return route.fulfill({ status: 404, body: '' });
+    if (url.hostname === 'capas.test') return route.fulfill({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90"><rect width="60" height="90" fill="blue"/></svg>', contentType: 'image/svg+xml' });
     if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('/firebase-firestore.js')) return js(`
       export const doc = (...args) => args;
       export async function getDocFromServer() {
@@ -375,4 +378,31 @@ test('resultado acessível no celular, foco contido e movimento reduzido', async
   assert.equal(await dialog.evaluate(el => el.contains(document.activeElement)), true);
   await x.page.keyboard.press('Escape');
   assert.equal(await x.button.evaluate(el => el === document.activeElement), true);
+});
+
+
+test('prévia informa complemento da segunda API e confirmação mantém capa e sinopse', async t => {
+  const x = await pagina(t, { complemento: true });
+  await x.page.locator('#add-isbn').fill('9788535902778');
+  await x.button.click();
+  await x.page.locator('#modal-overlay').waitFor({ state: 'visible' });
+  const primeiro = x.page.locator('#modal-body fieldset').first();
+  assert.match(await primeiro.textContent(), /Dados complementados por BrasilAPI/);
+  assert.match(await primeiro.textContent(), /Sinopse vinda da BrasilAPI/);
+  await primeiro.locator('input[name="book-candidate"]').check();
+  await x.page.getByRole('button', { name: 'Confirmar informações', exact: true }).click();
+  assert.match(await x.page.locator('#modal-body').textContent(), /Sinopse vinda da BrasilAPI/);
+  assert.equal(await x.page.locator('#modal-body img.book-cover').getAttribute('src'), 'https://capas.test/capa.jpg');
+  assert.equal((await x.calls()).writes, 0);
+});
+
+test('prévia de cadastro tenta outra API quando a primeira URL de capa está quebrada', async t => {
+  const x = await pagina(t, { complemento: true, capaOpenQuebrada: true });
+  await x.page.locator('#add-isbn').fill('9788535902778');
+  await x.button.click();
+  await x.page.waitForFunction(() => {
+    const img = document.querySelector('#modal-body fieldset img.book-cover');
+    return img?.getAttribute('src') === 'https://capas.test/capa.jpg' && !img.hidden;
+  });
+  assert.equal((await x.calls()).writes, 0);
 });

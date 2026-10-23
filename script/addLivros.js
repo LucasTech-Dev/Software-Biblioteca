@@ -1,3 +1,4 @@
+import { imagemCapa, carregarCapas } from './bookCovers.js';
 import LivroService from '../firebase/services/LivroService.js';
 import SupabaseLivroService from '../firebase/services/SupabaseLivroService.js';
 import BookEnrichmentService, { urlSegura } from '../firebase/services/BookEnrichmentService.js';
@@ -72,10 +73,10 @@ function dados(livro, parent = body) {
   }
   const capa = urlSegura(livro.capa);
   if (capa) {
-    const img = el('img', null, parent);
-    img.className = 'book-cover'; img.alt = `Capa de ${livro.titulo}`;
-    img.referrerPolicy = 'no-referrer'; img.src = capa;
-    img.addEventListener('error', () => img.remove());
+    const cover = el('div', null, parent);
+    cover.innerHTML = imagemCapa(livro, 'previa');
+    cover.querySelector('img').classList.add('book-cover');
+    carregarCapas(cover, new Map([['previa', livro]]));
   }
 }
 function abrir(titulo) {
@@ -118,7 +119,7 @@ function previa() {
   if (!candidatos.length) {
     el('p', 'Não foi possível encontrar informações adicionais sobre este livro nas fontes consultadas. Você ainda pode cadastrá-lo utilizando os dados informados.');
   } else {
-    el('p', 'Escolha e confira o resultado correto. As fontes podem divergir, inclusive do título e autor informados. Será usado somente o resultado escolhido; dados ausentes de título ou autor serão mantidos conforme informado pelo professor.');
+    el('p', 'Escolha e confira o resultado correto. As fontes podem divergir, inclusive do título e autor informados. Campos vazios podem ser complementados pela outra fonte quando o ISBN, título e autor forem compatíveis. Dados ausentes de título ou autor serão mantidos conforme informado pelo professor.');
     candidatos.forEach((b, i) => {
       const field = el('fieldset');
       const legend = el('legend', `Resultado ${i + 1} — ${b.fonte}`, field);
@@ -128,6 +129,7 @@ function previa() {
       radio.checked = candidatos.length === 1;
       label.append(document.createTextNode(' Usar estas informações'));
       dados(b, field);
+      if (b.fontesComplementares?.length) el('p', `Dados complementados por ${b.fontesComplementares.join(', ')} para o mesmo ISBN.`, field);
       legend.id = `candidate-${i}`;
       field.setAttribute('aria-labelledby', legend.id);
     });

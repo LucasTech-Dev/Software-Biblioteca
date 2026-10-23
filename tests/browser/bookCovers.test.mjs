@@ -7,26 +7,32 @@ before(async () => { browser = await chromium.launch({ headless: true, ...(proce
 after(async () => { await browser?.close(); });
 const book = { id: 12, supabaseId: 12, titulo: 'Dom Casmurro', autores: ['Machado de Assis'], isbn: '9788535902778', categoria: 'Literatura', capa: '' };
 async function abrir(t, config = {}) {
-  const page = await browser.newPage(); page.setDefaultTimeout(6000); t.after(() => page.close());
+  const page = await browser.newPage(); page.setDefaultTimeout(config.apiDelay ? 20000 : 10000); t.after(() => page.close());
   const png = Buffer.from(await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 60; c.height = 90;
     c.getContext('2d').fillRect(0, 0, 60, 90); return c.toDataURL('image/png').split(',')[1];
   }), 'base64');
-  await page.addInitScript(config => { window.__config = config; window.__searchCalls = 0; window.__writes = []; }, config);
+  await page.addInitScript(config => { window.__config = config; window.__searchCalls = 0; window.__brasilCalls = 0; window.__writes = []; }, config);
   await page.route('**/*', async route => {
     const u = new URL(route.request().url());
     const js = body => route.fulfill({ contentType: 'text/javascript', body });
+    if (u.hostname === 'images.test' && ((config.brokenOpen && u.pathname === '/auto.jpg') || (config.brokenBrasil && u.pathname === '/brasil.jpg'))) return route.fulfill({ status: 404, body: '' });
     if (u.hostname === 'images.test') return route.fulfill({ body: png, contentType: 'image/png' });
     if (u.hostname === 'covers.openlibrary.org') return u.pathname.startsWith('/b/id/')
       ? route.fulfill({ body: png, contentType: 'image/png' })
       : route.fulfill({ status: 404, body: '' });
     if (u.hostname === 'openlibrary.org') {
       await page.evaluate(() => window.__searchCalls++);
+      if (config.apiDelay) await new Promise(resolve => setTimeout(resolve, config.apiDelay));
       const data = u.pathname === '/api/books' ? {
         'ISBN:9788535902778': { title: book.titulo, authors: [{ name: book.autores[0] }], cover: config.noISBNCover ? {} : { large: 'https://images.test/auto.jpg' } }
       } : { docs: [{ title: book.titulo, author_name: [config.wrongAuthor ? 'Outro autor' : book.autores[0]], cover_i: 123 }] };
       if (u.pathname === '/search.json' && !config.wrongAuthor) data.docs[0].cover_i = 123;
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) });
+    }
+    if (u.hostname === 'brasilapi.com.br') {
+      await page.evaluate(() => window.__brasilCalls++);
+      return route.fulfill({ status: config.brasilCover ? 200 : 404, contentType: 'application/json', body: JSON.stringify(config.brasilCover ? { isbn: book.isbn, title: book.titulo, authors: book.autores, cover_url: 'https://images.test/brasil.jpg' } : {}) });
     }
     if (u.hostname === 'www.gstatic.com' && u.pathname.endsWith('/firebase-auth.js')) return js(`
       export function onAuthStateChanged(auth, fn) { queueMicrotask(() => fn(auth.currentUser)); }
@@ -143,4 +149,31 @@ test('Busca também carrega capa e oferece edição somente para professor', asy
   await page.locator('#bookList .book-card').click();
   await page.locator('.cover-editor summary').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#modal-body .modal-cover img').getAttribute('src'), 'https://images.test/salva.jpg');
+});
+
+
+test('capa inválida da Open Library tenta BrasilAPI e reutiliza a alternativa no modal', async t => {
+  const { page } = await abrir(t, { brokenOpen: true, brasilCover: true });
+  const image = page.locator('#books-grid img');
+  await page.waitForFunction(() => document.querySelector('#books-grid img')?.getAttribute('src') === 'https://images.test/brasil.jpg' && !document.querySelector('#books-grid img').hidden);
+  assert.match(await image.getAttribute('title'), /BrasilAPI/);
+  assert.equal(await page.evaluate(() => window.__brasilCalls), 1);
+  const consultas = await page.evaluate(() => window.__searchCalls);
+  await page.locator('.book-card').click();
+  await page.locator('#modal-body img[data-book-cover]').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#modal-body img[data-book-cover]').getAttribute('src'), 'https://images.test/brasil.jpg');
+  assert.equal(await page.evaluate(() => window.__searchCalls), consultas);
+});
+
+test('ambas as URLs de ISBN falham e a busca por título recupera capa da obra', async t => {
+  const { page } = await abrir(t, { brokenOpen: true, brasilCover: true, brokenBrasil: true });
+  await page.waitForFunction(() => document.querySelector('#books-grid img')?.getAttribute('src')?.includes('/b/id/123-M.jpg') && !document.querySelector('#books-grid img').hidden);
+  assert.match(await page.locator('#books-grid img').getAttribute('title'), /edição pode variar/);
+});
+
+test('resposta acima do limite antigo de oito segundos ainda carrega capa', { timeout: 25000 }, async t => {
+  const { page } = await abrir(t, { apiDelay: 8500 });
+  const image = page.locator('#books-grid img');
+  await image.waitFor({ state: 'visible' });
+  assert.equal(await image.getAttribute('src'), 'https://images.test/auto.jpg');
 });
