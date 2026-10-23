@@ -24,3 +24,10 @@ export function preverPerfilEmail(email) {
   if (dominio.startsWith("estudante.") && "estudante.rs.gov.br".startsWith(dominio)) return "aluno";
   return "";
 }
+
+// Mantém a matrícula como texto para preservar eventuais zeros à esquerda.
+export function extrairMatriculaEmail(email) {
+  if (identificarPerfilEmail(email) !== 'aluno') return '';
+  const usuario = String(email ?? '').trim().split('@')[0];
+  return usuario.match(/-(\d+)$/)?.[1] || '';
+}

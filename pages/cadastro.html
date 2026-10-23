@@ -101,34 +101,20 @@
         <!-- Identificação -->
         <div class="field-cols single-column" id="identity-fields">
 
-          <div class="field" id="wrap-turma" hidden>
-
-            <label id="lbl-extra" for="inp-turma">Turma</label>
-
-            <div class="select-wrap">
-
-              <select id="inp-turma">
-                <option value="">Selecione</option>
-                <option>1º A</option>
-                <option>1º B</option>
-                <option>2º A</option>
-                <option>2º B</option>
-                <option>3º A</option>
-                <option>3º B</option>
-              </select>
-
-            </div>
-          </div>
-
           <div class="field">
             <label id="lbl-id" for="inp-id">Matrícula</label>
 
             <input
               type="text"
               id="inp-id"
+              inputmode="numeric"
+              pattern="[0-9]+"
+              title="Informe somente números na matrícula."
               placeholder="Sua matrícula"
+              aria-describedby="matricula-ajuda"
               required
             />
+            <small id="matricula-ajuda">Para alunos, a matrícula é extraída do e-mail quando disponível. Caso contrário, informe manualmente.</small>
           </div>
 
         </div>
