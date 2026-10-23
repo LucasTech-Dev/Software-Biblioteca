@@ -93,7 +93,7 @@ export async function criarSimulacao(env) {
     if (identifier.startsWith('https://www.gstatic.com/') && identifier.endsWith('/firebase-firestore.js')) {
       module = synthetic(identifier, sdkAuditado);
     } else if (identifier.startsWith('https://www.gstatic.com/') && identifier.endsWith('/firebase-auth.js')) {
-      module = synthetic(identifier, { reload: async () => {}, signOut: async () => { auth.currentUser = null; } });
+      module = synthetic(identifier, { updatePassword: async user => { user.senhaAlterada = true; }, reload: async () => {}, signOut: async () => { auth.currentUser = null; } });
     } else if (identifier === new URL('firebase/firestore.js', root).href) {
       module = dbModule = synthetic(identifier, { db });
     } else if (identifier === new URL('firebase/auth.js', root).href) {
@@ -128,6 +128,7 @@ export async function criarSimulacao(env) {
   const { exigirProfessorVerificado } = await importar('firebase/verifiedAccess.js');
   return {
     catalogo, errors, operacoes, LivroService, ReservaService, EmprestimoService,
+    importarServico: nome => importar(`firebase/services/${nome}.js`),
     entrar(uid) {
       auth.currentUser = users[uid];
       db = env.authenticatedContext(uid, { email: users[uid].email, email_verified: true }).firestore();

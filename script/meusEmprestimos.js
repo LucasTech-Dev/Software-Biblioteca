@@ -3,6 +3,8 @@ import { auth } from "../firebase/auth.js";
 import { db } from "../firebase/firestore.js";
 import { collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 import UsuarioService from "../firebase/services/UsuarioService.js";
+import ReservaService from "../firebase/services/ReservaService.js";
+import { escapeHtml } from "./safeHtml.js";
 import ResumoService from "../firebase/services/ResumoService.js";
 
 // Estado global da página
@@ -158,33 +160,24 @@ async function preencherPerfilUsuario(user) {
 // ========================================
 async function carregarDadosAluno(uid) {
     try {
-        // Reservas e Empréstimos
-        let snapReservas = await getDocs(query(collection(db, "reservas"), where("usuarioId", "==", uid)));
-        if (snapReservas.empty) {
-            snapReservas = await getDocs(query(collection(db, "reservas"), where("alunoId", "==", uid)));
-        }
-
-        let snapEmprestimos = await getDocs(query(collection(db, "emprestimos"), where("usuarioId", "==", uid)));
-        if (snapEmprestimos.empty) {
-            snapEmprestimos = await getDocs(query(collection(db, "emprestimos"), where("alunoId", "==", uid)));
-        }
-
-        RESERVAS = snapReservas.docs
-            .map(doc => ({ id: doc.id, tipoItem: "reserva", ...doc.data() }))
-            .filter(r => r.visivelAluno !== false);
-
-        EMPRESTIMOS = snapEmprestimos.docs
-            .map(doc => ({ id: doc.id, tipoItem: "emprestimo", ...doc.data() }))
-            .filter(e => e.visivelAluno !== false);
-
-        // Busca os resumos já enviados pelo aluno
-        const listaResumos = await ResumoService.obterResumosPorAluno(uid);
+        const [snapReservas, snapEmprestimos, usuario] = await Promise.all([
+            getDocs(query(collection(db, 'reservas'), where('usuarioId', '==', uid))),
+            getDocs(query(collection(db, 'emprestimos'), where('usuarioId', '==', uid))),
+            UsuarioService.obterUsuario(uid)
+        ]);
+        const encerrada = r => ['CANCELADA', 'RECUSADA', 'CONCLUIDA'].includes(r.status);
+        RESERVAS = snapReservas.docs.map(d => ({ id: d.id, tipoItem: 'reserva', ...d.data() }))
+            .filter(r => !encerrada(r) || !(usuario?.reservasOcultas || []).includes(r.id));
+        EMPRESTIMOS = snapEmprestimos.docs.map(d => ({ id: d.id, tipoItem: 'emprestimo', ...d.data() }))
+            .filter(e => e.status !== 'DEVOLVIDO' || !(usuario?.emprestimosOcultos || []).includes(e.id));
         MAPA_RESUMOS.clear();
-        listaResumos.forEach(resumo => {
-            if (resumo.emprestimoId) {
-                MAPA_RESUMOS.set(resumo.emprestimoId, resumo);
-            }
-        });
+        try {
+            const listaResumos = await ResumoService.obterResumosPorAluno(uid);
+            listaResumos.forEach(resumo => MAPA_RESUMOS.set(resumo.emprestimoId, resumo));
+        } catch (error) {
+            console.error('Resumos indisponíveis:', error);
+            window.showAppMessage?.('Seus empréstimos foram carregados, mas os resumos estão indisponíveis. Tente atualizar a página.');
+        }
 
         renderizarLista();
     } catch (error) {
@@ -201,7 +194,7 @@ function obterItensFiltrados() {
 
     const mapItens = new Map();
     [...RESERVAS, ...EMPRESTIMOS].forEach(item => {
-        mapItens.set(item.id, item);
+        mapItens.set(`${item.tipoItem}:${item.id}`, item);
     });
     const todosItens = Array.from(mapItens.values());
 
@@ -221,7 +214,7 @@ function obterItensFiltrados() {
     } else if (f.includes("devolvido") || f.includes("conclu")) {
         lista = todosItens.filter(item => {
             const st = (item.status || "").toUpperCase();
-            return st === "DEVOLVIDO" || st === "CONCLUIDO" || st === "CONCLUÍDO";
+            return st === "DEVOLVIDO" || st === "CONCLUIDO" || st === "CONCLUÍDO" || st === "CONCLUIDA";
         });
     } else if (f.includes("atrasad")) {
         lista = todosItens.filter(item => verificarSeEstaAtrasado(item));
@@ -245,7 +238,7 @@ function atualizarTextoBotaoApagar() {
     
     if (btnApagar && chipAtivo) {
         const nomeFiltro = chipAtivo.textContent.trim();
-        btnApagar.innerHTML = `🗑️ Apagar ${nomeFiltro}`;
+        btnApagar.textContent = `Ocultar encerrados — ${nomeFiltro}`;
     }
 }
 
@@ -290,7 +283,7 @@ function renderizarLista() {
         const tipoLabel = item.tipoItem === "reserva" ? "Reserva" : "Empréstimo";
 
         // Lógica visual do Resumo
-        const podeResumir = status === "DEVOLVIDO" || status === "CONCLUIDO" || status === "EMPRESTADO" || status === "ATIVO";
+        const podeResumir = item.tipoItem === "emprestimo" && ["DEVOLVIDO", "EMPRESTADO", "ATRASADO"].includes(status);
         const resumoExistente = MAPA_RESUMOS.get(item.id);
 
         let blocoResumoHTML = "";
@@ -309,32 +302,45 @@ function renderizarLista() {
             }
         } else if (podeResumir) {
             blocoResumoHTML = `
-                <button class="btn-resumo" data-id="${item.id}" style="margin-top: 10px; padding: 6px 12px; background: #3B82F6; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px;">
+                <button class="btn-resumo" data-id="${escapeHtml(item.id)}" style="margin-top: 10px; padding: 6px 12px; background: #3B82F6; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 13px;">
                     ✍️ Enviar Resumo
                 </button>`;
         }
 
-        card.innerHTML = `
+        if (item.tipoItem === 'reserva' && status === 'PENDENTE') {
+            const cancelar = document.createElement('button'); cancelar.type = 'button'; cancelar.className = 'btn btn-outline';
+            cancelar.textContent = 'Cancelar reserva';
+            cancelar.addEventListener('click', async () => {
+                if (!await window.showAppConfirm('Deseja cancelar esta reserva?')) return;
+                cancelar.disabled = true;
+                try { await ReservaService.cancelarReserva(item.id); await carregarDadosAluno(auth.currentUser.uid); }
+                catch (error) { window.showAppMessage?.(error.message || 'Não foi possível cancelar a reserva.'); cancelar.disabled = false; }
+            });
+            card.appendChild(cancelar);
+        }
+        const conteudo = document.createElement('div');
+        conteudo.innerHTML = `
             <div style="border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px; margin-bottom: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                     <div>
                         <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; color: #3B82F6; background: #EFF6FF; padding: 2px 8px; border-radius: 4px;">
                             ${tipoLabel}
                         </span>
-                        <h3 style="margin: 8px 0 4px 0; font-size: 17px; color: #1E293B;">${titulo}</h3>
+                        <h3 style="margin: 8px 0 4px 0; font-size: 17px; color: #1E293B;">${escapeHtml(titulo)}</h3>
                     </div>
-                    <span class="status-tag status-${status.toLowerCase()}" style="padding: 4px 10px; border-radius: 20px; font-size: 12px;">
-                        ${status}
+                    <span class="status-tag status-${escapeHtml(status.toLowerCase())}" style="padding: 4px 10px; border-radius: 20px; font-size: 12px;">
+                        ${escapeHtml(status)}
                     </span>
                 </div>
                 <div style="display: flex; gap: 16px; font-size: 13px; color: #475569; margin-top: 10px; border-top: 1px solid #F1F5F9; padding-top: 8px;">
-                    <div><strong>Retirada:</strong> ${dataRetirada}</div>
-                    <div><strong>Entrega:</strong> ${dataDevolucao}</div>
+                    <div><strong>Retirada:</strong> ${escapeHtml(dataRetirada)}</div>
+                    <div><strong>Entrega:</strong> ${escapeHtml(dataDevolucao)}</div>
                 </div>
                 ${blocoResumoHTML}
             </div>
         `;
 
+        card.prepend(conteudo);
         container.appendChild(card);
     });
 
@@ -357,10 +363,11 @@ function configurarBotaoApagar() {
     if (!btnApagar) return;
 
     btnApagar.addEventListener("click", async () => {
-        const itensVisiveis = obterItensFiltrados();
+        const itensVisiveis = obterItensFiltrados().filter(item => item.tipoItem === 'reserva'
+            ? ['CANCELADA', 'RECUSADA', 'CONCLUIDA'].includes(item.status) : item.status === 'DEVOLVIDO');
 
         if (itensVisiveis.length === 0) {
-            alert("Não há registros visíveis para apagar nesta aba.");
+            alert("Somente registros encerrados podem ser ocultados nesta aba.");
             return;
         }
 

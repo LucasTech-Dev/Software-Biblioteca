@@ -37,20 +37,10 @@ class ConfiguracaoService {
     }
   }
 
-  /**
-   * Registra a data/hora em que o último backup foi realizado.
-   */
-  static async registrarBackup() {
-    try {
-      await updateDoc(doc(db, "configuracoes", "sistema"), {
-        ultimoBackup: serverTimestamp()
-      });
-      return true;
-    } catch (error) {
-      console.error("Erro ao registrar backup:", error);
-      throw error;
-    }
+  static async registrarExportacao(tamanho) {
+    await setDoc(doc(db, 'configuracoes', 'sistema'), {
+      ultimaExportacao: serverTimestamp(), tamanhoExportacao: tamanho
+    }, { merge: true });
   }
 }
-
 export default ConfiguracaoService;

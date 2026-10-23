@@ -1,5 +1,6 @@
 import { db } from "../firestore.js";
 import { auth } from "../auth.js";
+import { updatePassword } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import {
   collection,
   doc,
@@ -7,8 +8,7 @@ import {
   getDocs,
   updateDoc,
   arrayUnion,
-  arrayRemove,
-  writeBatch
+  arrayRemove
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 
 const UsuarioService = {
@@ -94,37 +94,25 @@ const UsuarioService = {
     }
   },
 
-  async ocultarReservas(uid, idsReservas) {
-    const validIds = (idsReservas || []).filter(id => typeof id === "string" && id.trim() !== "");
-    if (validIds.length === 0) return;
-
-    try {
-      const batch = writeBatch(db);
-      validIds.forEach(id => {
-        batch.update(doc(db, "reservas", id), { visivelAluno: false });
-      });
-      await batch.commit();
-    } catch (error) {
-      console.error("Erro ao ocultar reservas:", error);
-      throw error;
-    }
+  async alterarSenha(novaSenha) {
+    if (!auth.currentUser) throw new Error('Entre na sua conta para alterar a senha.');
+    if (typeof novaSenha !== 'string' || novaSenha.length < 6) throw new Error('Use uma senha com pelo menos 6 caracteres.');
+    await updatePassword(auth.currentUser, novaSenha);
   },
 
-  async ocultarEmprestimos(uid, idsEmprestimos) {
-    const validIds = (idsEmprestimos || []).filter(id => typeof id === "string" && id.trim() !== "");
-    if (validIds.length === 0) return;
-
-    try {
-      const batch = writeBatch(db);
-      validIds.forEach(id => {
-        batch.update(doc(db, "emprestimos", id), { visivelAluno: false });
-      });
-      await batch.commit();
-    } catch (error) {
-      console.error("Erro ao ocultar empréstimos:", error);
-      throw error;
+  async ocultarRegistros(uid, ids, tipo) {
+    if (!uid || auth.currentUser?.uid !== uid) throw new Error('Altere apenas suas preferências de visualização.');
+    const validos = [...new Set((ids || []).filter(id => typeof id === 'string' && id.trim()))];
+    if (!validos.length) return;
+    const encerrados = tipo === 'reservas' ? ['CANCELADA', 'RECUSADA', 'CONCLUIDA'] : ['DEVOLVIDO'];
+    const registros = await Promise.all(validos.map(id => getDoc(doc(db, tipo, id))));
+    if (registros.some(snap => !snap.exists() || !encerrados.includes(snap.data().status))) {
+      throw new Error('Somente registros encerrados podem ser ocultados.');
     }
-  }
+    const campo = tipo === 'reservas' ? 'reservasOcultas' : 'emprestimosOcultos';
+    await updateDoc(doc(db, 'usuarios', uid), { [campo]: arrayUnion(...validos) });
+  },
+  async ocultarReservas(uid, ids) { return this.ocultarRegistros(uid, ids, 'reservas'); },
+  async ocultarEmprestimos(uid, ids) { return this.ocultarRegistros(uid, ids, 'emprestimos'); }
 };
-
 export default UsuarioService;

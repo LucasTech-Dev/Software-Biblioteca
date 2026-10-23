@@ -121,6 +121,10 @@ class EmprestimoService {
             // Um documento por aluno serializa retiradas simultâneas, inclusive de livros diferentes.
             const limiteRef = doc(db, 'controleEmprestimos', usuario.uid);
             await runTransaction(db, async tx => {
+                const destinatario = await tx.get(doc(db, 'usuarios', usuario.uid));
+                if (!destinatario.exists() || destinatario.data().perfil !== 'aluno' || destinatario.data().ativo === false || destinatario.data().bloqueado === true) {
+                    throw new Error('Aluno bloqueado, inativo ou inválido para nova retirada.');
+                }
                 const estoque = await tx.get(estoqueRef);
                 const controle = await tx.get(limiteRef);
                 const reserva = reservaRef ? await tx.get(reservaRef) : null;
@@ -336,7 +340,12 @@ class EmprestimoService {
     async excluir(emprestimoId) {
         try {
             if (!emprestimoId) throw new Error("Empréstimo não informado.");
-            await deleteDoc(doc(db, this.collectionName, emprestimoId));
+            await runTransaction(db, async tx => {
+                const ref = doc(db, this.collectionName, emprestimoId), snap = await tx.get(ref);
+                if (!snap.exists()) throw new Error('Empréstimo não encontrado.');
+                if (snap.data().status !== 'DEVOLVIDO') throw new Error('Não é permitido excluir empréstimos ativos.');
+                tx.delete(ref);
+            });
             return true;
         } catch (error) {
             console.error("Erro ao excluir empréstimo:", error);
