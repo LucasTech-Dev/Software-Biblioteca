@@ -102,3 +102,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid #9a7220; outline-offs
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
 }
+
+/* Feedback persistente também funciona sem o modal compartilhado. */
+.msg:empty { display: none; }
+.msg:not(:empty) { margin-top: 16px; padding: 12px 14px; border: 1px solid #e9c4c0; border-radius: 10px; background: #fff1f0; color: #9b3a3a; font-size: 14px; line-height: 1.5; }

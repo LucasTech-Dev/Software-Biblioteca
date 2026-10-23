@@ -6,15 +6,16 @@ let browser;
 before(async () => { browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) }); });
 after(async () => { await browser?.close(); });
 
-async function abrir(t, pagina) {
+async function abrir(t, pagina, config = {}) {
   const page = await browser.newPage();
   t.after(() => page.close());
   page.setDefaultTimeout(5000);
+  await page.addInitScript(config => { window.__authError = config.authError || 'auth/operation-not-allowed'; }, config);
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     const js = body => route.fulfill({ contentType: 'text/javascript', body });
     if (url.hostname === 'www.gstatic.com' && url.pathname.endsWith('/firebase-auth.js')) return js(`
-      async function recusar() { window.__authCalls = (window.__authCalls || 0) + 1; throw { code: 'auth/operation-not-allowed' }; }
+      async function recusar() { window.__authCalls = (window.__authCalls || 0) + 1; throw { code: window.__authError }; }
       export const createUserWithEmailAndPassword = recusar;
       export const signInWithEmailAndPassword = recusar;
       export async function deleteUser() {}
@@ -72,4 +73,36 @@ test('reenvio de confirmação funciona com PageGuard e bloqueia repetição', a
   await page.waitForFunction(() => window.__verificationCalls === 1);
   assert.match(await page.locator('#verification-feedback').textContent(), /E-mail enviado/);
   assert.equal(await page.locator('#btn-resend-verification').isDisabled(), true);
+});
+
+
+for (const authError of ['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/wrong-password', 'auth/user-not-found']) {
+  test(`login apresenta e-mail ou senha incorretos sem depender de modal: ${authError}`, async t => {
+    const page = await abrir(t, 'login', { authError });
+    await page.evaluate(() => { window.showAppMessage = undefined; });
+    await page.locator('#inp-id').fill('pessoa@educar.rs.gov.br');
+    await page.locator('#inp-senha').fill('SenhaErrada');
+    await page.locator('#btn-entrar').click();
+    await page.getByRole('alert').filter({ hasText: 'E-mail ou senha incorretos.' }).waitFor();
+    assert.equal(await page.locator('#inp-id').getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator('#inp-senha').getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator('#btn-entrar').isEnabled(), true);
+    assert.equal(await page.locator('#btn-entrar').textContent(), 'Entrar');
+    await page.locator('#inp-senha').fill('OutraSenha');
+    assert.equal(await page.locator('#msg-feedback').textContent(), '');
+    assert.equal(await page.locator('#inp-senha').getAttribute('aria-invalid'), 'false');
+    await page.locator('#btn-entrar').click();
+    await page.waitForFunction(() => window.__authCalls === 2);
+    assert.match(await page.locator('#msg-feedback').textContent(), /E-mail ou senha incorretos/);
+  });
+}
+
+test('erro inesperado também aparece no formulário quando o modal não está disponível', async t => {
+  const page = await abrir(t, 'login', { authError: 'auth/erro-desconhecido' });
+  await page.evaluate(() => { window.showAppMessage = undefined; });
+  await page.locator('#inp-id').fill('pessoa@educar.rs.gov.br');
+  await page.locator('#inp-senha').fill('Senha123');
+  await page.locator('#btn-entrar').click();
+  await page.getByRole('alert').filter({ hasText: 'Não foi possível entrar. Tente novamente.' }).waitFor();
+  assert.equal(await page.locator('#btn-entrar').isEnabled(), true);
 });
