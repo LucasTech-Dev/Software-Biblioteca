@@ -120,6 +120,10 @@ async function pagina(t, config = {}) {
     } catch { return route.fulfill({ status: 404, body: '' }); }
   });
   await page.goto('http://biblioteca.test/pages/addLivros.html');
+  if (config.role === 'aluno') {
+    await page.waitForURL('**/indexTelaAluno*');
+    return { page, requests };
+  }
   await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-loading'));
   await page.locator('#add-titulo').fill('Dom Casmurro');
   await page.locator('#add-autor').fill('Machado de Assis');
@@ -159,12 +163,10 @@ for (const isbn of ['', '9788535902778']) for (const acao of ['click', 'Enter'])
   });
 }
 
-test('perfil sem permissão mantém botão desabilitado e exibe motivo', async t => {
+test('perfil de aluno é redirecionado sem expor formulário de cadastro', async t => {
   const x = await pagina(t, { role: 'aluno' });
-  assert.equal(await x.button.isDisabled(), true);
-  assert.match(await x.page.locator('#book-status').textContent(), /Apenas professores/);
-  await x.page.locator('#add-autor').press('Enter');
-  assert.equal((await x.calls()).buscar, 0);
+  assert.match(new URL(x.page.url()).pathname, /indexTelaAluno/);
+  assert.equal(await x.page.locator('#search-book').count(), 0);
   assert.equal(x.requests.length, 0);
 });
 

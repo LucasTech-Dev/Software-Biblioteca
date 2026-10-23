@@ -1,3 +1,4 @@
+import { escapeHtml, argumentoHtml } from './safeHtml.js';
 import { imagemCapa, carregarCapas } from './bookCovers.js';
 import { adicionarEditorCapa } from './coverEditor.js';
 import {
@@ -145,15 +146,15 @@ function renderGrid() {
     const emoji = l.emoji || '📖';
 
     return `
-    <div class="book-card" style="animation-delay:${(i*0.04)+0.04}s" onclick="openModal('${idParaClicar}')">
-      <div class="book-cover" style="background:${cor}">
+    <div class="book-card" style="animation-delay:${(i*0.04)+0.04}s" onclick="openModal(${argumentoHtml(idParaClicar)})">
+      <div class="book-cover" style="background:${escapeHtml(cor)}">
         ${imagemCapa(l, idParaClicar)}
         <div class="book-cover-overlay"></div>
       </div>
       <div class="book-info">
-        <div class="book-category">${categoriaDisplay}</div>
-        <div class="book-title">${l.titulo}</div>
-        <div class="book-author">${autorDisplay}</div>
+        <div class="book-category">${escapeHtml(categoriaDisplay)}</div>
+        <div class="book-title">${escapeHtml(l.titulo)}</div>
+        <div class="book-author">${escapeHtml(autorDisplay)}</div>
       </div>
     </div>
     `;
@@ -288,30 +289,30 @@ async function openModal(id) {
 
   document.getElementById('modal-body').innerHTML = `
     <div class="modal-book-header">
-      <div class="modal-cover" style="background:${cor}">
+      <div class="modal-cover" style="background:${escapeHtml(cor)}">
         ${imagemCapa(l, reserveId)}
       </div>
       <div class="modal-book-meta">
-        <div class="modal-category">${categoriaDisplay}</div>
-        <div class="modal-book-title" style="font-size: 20px; font-weight: bold; margin-bottom: 5px;">${l.titulo}</div>
-        <div class="modal-book-author">${autorDisplay}</div>
+        <div class="modal-category">${escapeHtml(categoriaDisplay)}</div>
+        <div class="modal-book-title" style="font-size: 20px; font-weight: bold; margin-bottom: 5px;">${escapeHtml(l.titulo)}</div>
+        <div class="modal-book-author">${escapeHtml(autorDisplay)}</div>
       </div>
     </div>
     
     <div class="modal-info-grid" style="margin-top: 15px;">
-      <div class="modal-info-item"><label>ISBN</label><span>${l.isbn || '-'}</span></div>
-      <div class="modal-info-item"><label>Editora</label><span>${l.editora || '-'}</span></div>
+      <div class="modal-info-item"><label>ISBN</label><span>${escapeHtml(l.isbn || '-')}</span></div>
+      <div class="modal-info-item"><label>Editora</label><span>${escapeHtml(l.editora || '-')}</span></div>
     </div>
 
     <div class="modal-desc-title" style="font-weight: bold; margin-top: 15px; margin-bottom: 5px;">Sinopse</div>
-    <p class="modal-desc" style="color:#555; font-size:14px; line-height:1.5;">${l.desc || l.descricao || 'Nenhuma sinopse cadastrada para este exemplar.'}</p>
+    <p class="modal-desc" style="color:#555; font-size:14px; line-height:1.5;">${escapeHtml(l.desc || l.descricao || 'Nenhuma sinopse cadastrada para este exemplar.')}</p>
     
     <div class="modal-actions" style="margin-top:20px; display:flex; gap: 10px;">
       <button
         class="btn-primary btn-reserve"
         style="flex: 1;"
         data-reserve-id="${reserveId}"
-        onclick="reservarLivro('${reserveId}')"
+        onclick="reservarLivro(${argumentoHtml(reserveId)})"
         ${isCarregando ? 'disabled aria-busy="true"' : ''}>
         ${isCarregando ? '⏳ Reservando...' : '📖 Reservar Livro'}
       </button>

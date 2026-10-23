@@ -4,9 +4,10 @@
   "scripts": {
     "build:css": "npx @tailwindcss/cli -i ./style/tailwind.css -o ./style/output.css --watch",
     "test": "node --experimental-vm-modules --test tests/*.test.mjs",
-    "test:browser": "node --test tests/browser/*.test.mjs",
+    "test:browser": "node --test --test-concurrency=1 tests/browser/*.test.mjs",
     "test:permissions": "firebase emulators:exec --project demo-biblioteca-permissoes --only firestore \"node --test tests/security/*.test.mjs\"",
-    "test:flow": "firebase emulators:exec --project demo-biblioteca-permissoes --only firestore \"node --experimental-vm-modules --test tests/flows/*.test.mjs\""
+    "test:flow": "firebase emulators:exec --project demo-biblioteca-permissoes --only firestore \"node --experimental-vm-modules --test tests/flows/*.test.mjs\"",
+    "test:regression": "firebase emulators:exec --project demo-biblioteca-permissoes --only firestore \"node --experimental-vm-modules --test --test-concurrency=1 tests/flows/*.test.mjs tests/security/*.test.mjs tests/audit/*.test.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",
