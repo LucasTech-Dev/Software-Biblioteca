@@ -90,3 +90,33 @@ test('tenta BrasilAPI por ISBN quando a Open Library não fornece capa', async (
   } });
   assert.deepEqual(await service.buscar(livro), { url, fonte: 'BrasilAPI', edicaoConfirmada: true });
 });
+
+
+test('URL de capa que falhou é ignorada, inclusive no cache, e tenta BrasilAPI', async () => {
+  let brasileiros = 0;
+  const cache = storage(), alternativa = 'https://exemplo.test/brasil.jpg';
+  const service = new BookCoverService({ intervalMs: 0, storage: cache, enrichment: {
+    async openLibrary() { return [candidate]; },
+    async brasilAPI() { brasileiros++; return [{ ...candidate, capa: alternativa }]; }
+  } });
+  assert.equal((await service.buscar(livro)).url, url);
+  const resultado = await service.buscar(livro, { ignorarUrls: new Set([url]) });
+  assert.equal(resultado.url, alternativa); assert.equal(resultado.fonte, 'BrasilAPI'); assert.equal(brasileiros, 1);
+  assert.equal((await service.buscar(livro)).url, alternativa);
+});
+
+test('falha das capas por ISBN permite buscar por título sem repetir URLs rejeitadas', async () => {
+  const alternativa = 'https://exemplo.test/titulo.jpg';
+  const service = new BookCoverService({ intervalMs: 0, enrichment: {
+    async openLibrary(b) { return b.isbn ? [candidate] : [{ ...candidate, isbn: null, capa: alternativa }]; },
+    async brasilAPI() { return [{ ...candidate, capa: 'https://exemplo.test/brasil.jpg' }]; }
+  } });
+  const resultado = await service.buscar(livro, { ignorarUrls: [url, 'https://exemplo.test/brasil.jpg'] });
+  assert.equal(resultado.url, alternativa); assert.equal(resultado.edicaoConfirmada, false);
+});
+
+test('URLs rejeitadas não transformam busca temporária em cache negativo definitivo', async () => {
+  const service = new BookCoverService({ intervalMs: 0, storage: storage(), enrichment: { async openLibrary() { return [candidate]; } } });
+  assert.equal(await service.buscar(livro, { ignorarUrls: [url] }), null);
+  assert.equal((await service.buscar(livro)).url, url);
+});

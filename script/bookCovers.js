@@ -1,4 +1,4 @@
-import CoverService, { capaInicial, capaSegura } from '../firebase/services/BookCoverService.js';
+import CoverService, { capaInicial, capaSegura, TEMPO_LIMITE_CAPA_MS } from '../firebase/services/BookCoverService.js';
 const CAPA_PADRAO = new URL('../assets/images/livro-sem-capa.png', import.meta.url).href;
 const escape = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -16,7 +16,7 @@ export function carregarCapas(root, books) {
       url = url === CAPA_PADRAO ? CAPA_PADRAO : capaSegura(url);
       if (!url || tentadas.has(url)) return resolve(false);
       tentadas.add(url);
-      const timer = setTimeout(() => { img.onload = img.onerror = null; img.removeAttribute('src'); resolve(false); }, 10000);
+      const timer = setTimeout(() => { img.onload = img.onerror = null; img.hidden = true; img.removeAttribute('src'); resolve(false); }, TEMPO_LIMITE_CAPA_MS);
       img.onload = () => {
         clearTimeout(timer);
         // Algumas fontes devolvem um pixel vazio em vez de 404.
@@ -30,11 +30,16 @@ export function carregarCapas(root, books) {
     });
     if (await tentar(capaInicial(book))) return;
     try {
-      const found = await CoverService.buscar(book);
-      if (!img.isConnected) return;
-      if (found && await tentar(found.url)) {
-        img.title = found.edicaoConfirmada ? 'Capa encontrada pelo ISBN.' : 'Capa da obra encontrada por título e autor; a edição pode variar.';
-        return;
+      // Cada URL que falhou é excluída da próxima busca, inclusive a URL em cache.
+      // Há no máximo uma alternativa por ISBN em cada API e uma por título/autor.
+      for (let tentativa = 0; tentativa < 3; tentativa++) {
+        const found = await CoverService.buscar(book, { ignorarUrls: tentadas });
+        if (!img.isConnected) return;
+        if (!found) break;
+        if (await tentar(found.url)) {
+          img.title = found.edicaoConfirmada ? `Capa encontrada pelo ISBN (${found.fonte}).` : 'Capa da obra encontrada por título e autor; a edição pode variar.';
+          return;
+        }
       }
     } catch { /* O catálogo continua utilizável quando a fonte externa falha. */ }
     if (!img.isConnected) return;
