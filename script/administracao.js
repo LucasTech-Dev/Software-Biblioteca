@@ -1,6 +1,7 @@
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { auth } from "../firebase/auth.js";
 
+import { exportarAcervo } from '../firebase/services/ExportacaoAcervoService.js';
 import ConfiguracaoService from "../firebase/services/ConfiguracaoService.js";
 import UsuarioService from "../firebase/services/UsuarioService.js";
 import { criarLog, listarLogs, limparTodosLogs } from "../firebase/services/logServices.js";
@@ -87,9 +88,9 @@ async function carregarConfiguracoes() {
     diasEmprestimoInput.value = regras.diasEmprestimo || 7;
     maxLivrosInput.value = regras.maxLivrosPorAluno || 3;
 
-    if (regras.ultimoBackup) {
-      ultimoBackupEl.textContent = formatarData(regras.ultimoBackup);
-      tamanhoBackupEl.textContent = "4.2 MB";
+    if (regras.ultimaExportacao) {
+      ultimoBackupEl.textContent = formatarData(regras.ultimaExportacao);
+      tamanhoBackupEl.textContent = regras.tamanhoExportacao ? `${(regras.tamanhoExportacao / 1024).toFixed(1)} KB` : '--';
     }
   } catch (error) {
     console.error("Erro ao buscar configurações:", error);
@@ -191,15 +192,29 @@ async function salvarRegras() {
   }
 }
 
+let exportando = false;
 async function fazerBackup() {
+  if (exportando) return;
+  exportando = true;
+  const btn = document.getElementById('btnBackup'); btn.disabled = true;
+  let url;
   try {
-    await ConfiguracaoService.registrarBackup();
-    await registrarLog("back", "Backup manual do banco de dados executado");
-    mostrarToast("Backup concluído com sucesso!");
-    setTimeout(() => carregarConfiguracoes(), 1000);
+    const dados = await exportarAcervo();
+    const arquivo = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+    url = URL.createObjectURL(arquivo);
+    const link = document.createElement('a'); link.href = url;
+    link.download = `acervo-${dados.geradoEm.replace(/[:.]/g, '-')}.json`;
+    document.body.appendChild(link); link.click(); link.remove();
+    mostrarToast('Arquivo do acervo gerado. Confira o download no navegador.');
+    try {
+      await ConfiguracaoService.registrarExportacao(arquivo.size);
+      await carregarConfiguracoes();
+    } catch (error) { console.error(error); mostrarToast('Arquivo gerado, mas a data da exportação não foi registrada.'); }
   } catch (error) {
-    console.error(error);
-    mostrarToast("Erro ao executar backup.");
+    console.error(error); mostrarToast('Não foi possível exportar o acervo. Tente novamente.');
+  } finally {
+    if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exportando = false; btn.disabled = false;
   }
 }
 
@@ -265,6 +280,3 @@ function mostrarToast(msg) {
 document.getElementById("btnSalvarRegras")?.addEventListener("click", salvarRegras);
 document.getElementById("btnBackup")?.addEventListener("click", fazerBackup);
 document.getElementById("btnLimparLogs")?.addEventListener("click", limparLogsAcao);
-document.getElementById("btnBaixar")?.addEventListener("click", () => {
-  mostrarToast("↓ Download do backup iniciado (Simulado).");
-});

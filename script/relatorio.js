@@ -19,7 +19,7 @@ function formatarData(valor) {
 
 function estaAtrasado(emprestimo) {
   const prazo = dataParaDate(emprestimo.prazoEntrega);
-  return emprestimo.status === "EMPRESTADO" && prazo && prazo < new Date();
+  return emprestimo.status === "ATRASADO" || (emprestimo.status === "EMPRESTADO" && prazo && prazo < new Date());
 }
 
 function statusExibicao(emprestimo) {

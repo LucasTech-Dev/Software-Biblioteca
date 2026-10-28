@@ -1,4 +1,5 @@
 // Consultas bibliográficas sem acesso aos bancos da aplicação.
+export const TEMPO_LIMITE_API_MS = 15000;
 export const normalizar = value => String(value ?? '').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const limparISBN = value => String(value ?? '').replace(/[\s-]/g, '').toUpperCase();
@@ -30,8 +31,29 @@ export function compativel(livro, entrada) {
   return normalizar(livro.titulo) === normalizar(entrada.titulo) &&
     autores.some(a => normalizar(a) === normalizar(entrada.autor));
 }
+// Só complementa campos ausentes de uma edição confirmada, sem substituir a fonte escolhida.
+export function complementarCandidatos(candidatos) {
+  return candidatos.map(original => {
+    const livro = { ...original }, fontes = new Set();
+    if (!isbnValido(livro.isbn)) return livro;
+    for (const outro of candidatos) {
+      if (outro === original || !isbnValido(outro.isbn) || isbnCanonico(outro.isbn) !== isbnCanonico(livro.isbn)) continue;
+      if (normalizar(livro.titulo) !== normalizar(outro.titulo)) continue;
+      if (livro.autores?.length && outro.autores?.length && !livro.autores.some(a => outro.autores.some(b => normalizar(a) === normalizar(b)))) continue;
+      for (const campo of ['autores', 'categorias', 'capa', 'descricao', 'editora', 'publicacao', 'paginas']) {
+        const vazio = Array.isArray(livro[campo]) ? !livro[campo].length : !String(livro[campo] ?? '').trim() || livro[campo] === 0;
+        const valor = campo === 'capa' ? urlSegura(outro[campo]) : outro[campo];
+        const preenchido = Array.isArray(valor) ? valor.length > 0 : valor != null && String(valor).trim() !== '' && valor !== 0;
+        if (vazio && preenchido) { livro[campo] = Array.isArray(valor) ? [...valor] : valor; fontes.add(outro.fonte); }
+      }
+    }
+    if (fontes.size) livro.fontesComplementares = [...fontes].filter(Boolean);
+    return livro;
+  });
+}
+
 export class BookEnrichmentService {
-  constructor({ fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
+  constructor({ fetchImpl = globalThis.fetch, timeoutMs = TEMPO_LIMITE_API_MS } = {}) {
     // O fetch nativo do navegador exige Window como contexto da chamada.
     this.fetch = fetchImpl.bind(globalThis);
     this.timeoutMs = timeoutMs;
@@ -90,7 +112,7 @@ export class BookEnrichmentService {
     const resultados = await Promise.allSettled([
       this.openLibrary(entrada), ...(entrada.isbn ? [this.brasilAPI(entrada)] : [])
     ]);
-    const candidatos = resultados.flatMap(r => r.status === 'fulfilled' ? r.value : []);
+    const candidatos = complementarCandidatos(resultados.flatMap(r => r.status === 'fulfilled' ? r.value : []));
     if (entrada.isbn) candidatos.sort((a, b) =>
       Number(isbnCanonico(b.isbn) === isbnCanonico(entrada.isbn)) -
       Number(isbnCanonico(a.isbn) === isbnCanonico(entrada.isbn)));

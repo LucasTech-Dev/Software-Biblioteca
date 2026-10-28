@@ -326,3 +326,40 @@ test('inserção no catálogo pelo aplicativo exige acesso verificado antes de e
   await assert.rejects(x.service.criarLivro({ titulo: 'Livro' }), /Aguardando verificação/);
   assert.equal(x.chamadas.some(([acao]) => acao === 'insert'), false);
 });
+
+
+test('complementa capa e sinopse vazias usando a outra API do mesmo ISBN', async () => {
+  const primeira = { [`ISBN:${isbn}`]: { title: entrada.titulo, authors: [{ name: entrada.autor }] } };
+  const segunda = { ...br, cover_url: 'https://exemplo.test/brasil.jpg' };
+  const { service, chamadas } = api(primeira, segunda);
+  const resultado = await service.buscar(entrada);
+  assert.equal(chamadas.length, 2);
+  assert.equal(resultado.candidatos[0].capa, segunda.cover_url);
+  assert.equal(resultado.candidatos[0].descricao, segunda.synopsis);
+  assert.deepEqual(resultado.candidatos[0].fontesComplementares, ['BrasilAPI']);
+  const x = fluxoFixture(resultado.candidatos);
+  await x.f.buscar(entrada); x.f.confirmarPrevia(0);
+  assert.equal(x.f.livro.capa, segunda.cover_url);
+  assert.equal(x.f.livro.descricao, segunda.synopsis);
+});
+
+test('complementação preserva campos existentes e não mistura edições, títulos ou autores divergentes', async () => {
+  const { complementarCandidatos } = await import('../firebase/services/BookEnrichmentService.js');
+  const base = { titulo: entrada.titulo, autores: [entrada.autor], isbn, capa: 'https://exemplo.test/original.jpg', descricao: '', categorias: ['Romance'], fonte: 'A' };
+  const alternativas = [
+    { ...base, isbn: '9780306406157', descricao: 'Outra edição' },
+    { ...base, titulo: 'Título diferente', descricao: 'Outro título' },
+    { ...base, autores: ['Outro autor'], descricao: 'Outro autor' },
+    { ...base, isbn: null, descricao: 'ISBN não confirmado' }
+  ];
+  assert.equal(complementarCandidatos([base, ...alternativas])[0].descricao, '');
+  const preenchido = complementarCandidatos([base, { ...base, capa: 'https://exemplo.test/segunda.jpg', descricao: 'Sinopse', categorias: ['Outra categoria'], fonte: 'B' }])[0];
+  assert.equal(preenchido.capa, base.capa); assert.deepEqual(preenchido.categorias, ['Romance']);
+  assert.equal(preenchido.descricao, 'Sinopse'); assert.equal(base.descricao, '');
+});
+
+test('consulta lenta dentro do limite termina sem descartar a outra fonte', async () => {
+  const { service } = api(async () => { await new Promise(resolve => setTimeout(resolve, 30)); return resposta(ol); }, br, { timeoutMs: 100 });
+  const resultado = await service.buscar(entrada);
+  assert.equal(resultado.candidatos.length, 2); assert.deepEqual(resultado.avisos, []);
+});

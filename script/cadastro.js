@@ -22,7 +22,7 @@ import {
 import { auth } from "../firebase/auth.js";
 
 import { db } from "../firebase/firestore.js";
-import { identificarPerfilEmail, preverPerfilEmail } from "./registrationProfile.js";
+import { identificarPerfilEmail, preverPerfilEmail, extrairMatriculaEmail } from "./registrationProfile.js";
 
 
 // ========================================
@@ -32,8 +32,8 @@ import { identificarPerfilEmail, preverPerfilEmail } from "./registrationProfile
 let roleSelecionada = "";
 
 const emailInput = document.getElementById("inp-email");
-const turmaInput = document.getElementById("inp-turma");
-const turmaWrap = document.getElementById("wrap-turma");
+const matriculaInput = document.getElementById("inp-id");
+const matriculaAjuda = document.getElementById("matricula-ajuda");
 const roleStatus = document.getElementById("role-status");
 const feedback = document.getElementById("msg-feedback");
 const form = document.getElementById("cadastro-form");
@@ -54,23 +54,36 @@ function atualizarPerfil() {
   document.getElementById("opt-aluno").setAttribute("aria-pressed", String(roleSelecionada === "aluno"));
 
   const ehAluno = roleSelecionada === "aluno";
-  turmaWrap.hidden = !ehAluno;
-  turmaInput.required = ehAluno;
-  if (!ehAluno) turmaInput.value = "";
+  const eraAutomatica = matriculaInput.readOnly;
+  const matriculaIdentificada = ehAluno ? extrairMatriculaEmail(emailInput.value) : '';
+  matriculaInput.readOnly = Boolean(matriculaIdentificada);
+  matriculaInput.placeholder = matriculaIdentificada ? 'Preenchida pelo e-mail de estudante' : 'Informe sua matrícula';
+  if (matriculaIdentificada) matriculaInput.value = matriculaIdentificada;
+  else if (eraAutomatica) matriculaInput.value = '';
+  matriculaAjuda.textContent = matriculaIdentificada
+    ? 'Matrícula preenchida automaticamente pelo e-mail.'
+    : ehAluno ? 'Não identificamos a matrícula no e-mail. Digite sua matrícula neste campo.'
+    : 'Informe sua matrícula. Para alunos, ela é extraída do e-mail quando disponível.';
 
 
   if (roleSelecionada === "professor") {
     roleStatus.textContent = "Perfil identificado: Professor. Crie sua senha para continuar.";
   } else if (ehAluno) {
-    roleStatus.textContent = "Perfil identificado: Aluno. Informe sua turma para continuar.";
+    roleStatus.textContent = matriculaIdentificada
+      ? `Perfil identificado: Aluno. Matrícula identificada: ${matriculaIdentificada}.`
+      : 'Perfil identificado: Aluno. Informe sua matrícula para continuar.';
   } else {
     roleStatus.textContent = emailInput.value.trim()
       ? "E-mail institucional não reconhecido. Use um endereço @educar ou @estudante."
       : "";
   }
 
-  document.getElementById("identity-fields").classList.toggle("single-column", !ehAluno);
+
 }
+
+matriculaInput.addEventListener('input', () => {
+  matriculaInput.value = matriculaInput.value.replace(/[^0-9]/g, '');
+});
 
 emailInput.addEventListener("input", atualizarPerfil);
 atualizarPerfil();
@@ -90,13 +103,12 @@ function configurarAlternanciaSenha(inputId, buttonId) {
 configurarAlternanciaSenha("inp-senha", "toggle-senha");
 configurarAlternanciaSenha("inp-confirma", "toggle-confirma");
 
-function criarDadosUsuario({ user, nome, matricula, turma, perfil }) {
+function criarDadosUsuario({ user, nome, matricula, perfil }) {
   return {
     uid: user.uid,
     nome,
     email: user.email,
     matricula,
-    ...(perfil === "aluno" ? { turma } : {}),
     perfil,
     ativo: true,
     bloqueado: false,
@@ -163,19 +175,14 @@ window.handleCadastro = async function() {
     .value
     .trim();
 
-  const matricula =
-    document.getElementById("inp-id")
-    .value
-    .trim();
-
-  const turma =
-    document.getElementById("inp-turma")
-    .value;
-
   const email =
     document.getElementById("inp-email")
     .value
     .trim();
+
+  const matricula = identificarPerfilEmail(email) === 'aluno'
+    ? (extrairMatriculaEmail(email) || matriculaInput.value.trim())
+    : matriculaInput.value.trim();
 
   const senha =
     document.getElementById("inp-senha")
@@ -202,10 +209,14 @@ window.handleCadastro = async function() {
     return;
   }
 
-  if (!nome || !matricula || !email || !senha || (roleSelecionada === "aluno" && !turma)) {
-    mostrarFeedback(roleSelecionada === "aluno"
-      ? "Preencha todos os campos obrigatórios, incluindo sua turma."
-      : "Preencha todos os campos obrigatórios.");
+  if (!nome || !matricula || !email || !senha) {
+    mostrarFeedback('Preencha todos os campos obrigatórios.');
+    return;
+  }
+
+  if (!/^[0-9]+$/.test(matricula)) {
+    mostrarFeedback('A matrícula deve conter somente números.');
+    matriculaInput.focus();
     return;
   }
 
@@ -238,7 +249,7 @@ window.handleCadastro = async function() {
 
     const { user } = await createUserWithEmailAndPassword(auth, email.toLowerCase(), senha);
     usuarioCriado = user;
-    const dadosPerfil = { nome, matricula, turma };
+    const dadosPerfil = { nome, matricula };
     const referencia = doc(db, "usuarios", user.uid);
     const existente = await getDoc(referencia);
     if (existente.exists()) {

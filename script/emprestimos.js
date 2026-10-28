@@ -44,7 +44,8 @@ const btnAprovarResumoProf = document.getElementById("btnAprovarResumoProf");
 let reservaSelecionada = null;
 let emprestimoSelecionado = null;
 let resumoSelecionadoProf = null;
-let modoDevolucao = false;
+let modoDevolucao = new URLSearchParams(window.location.search).get('modo') === 'devolucao';
+if (modoDevolucao) filtroAtivo = 'devolucao';
 let carregandoEmprestimos = false;
 
 // ========================================
@@ -61,6 +62,8 @@ async function carregar() {
   try {
     EMPRESTIMOS = await EmprestimoService.listarEmprestimosProfessor();
     RESERVAS = await ReservaService.listarReservasProfessor();
+    const preferencias = await UsuarioService.obterUsuarioAtual();
+    EMPRESTIMOS.forEach(e => { e.ocultoProfessor = (preferencias?.emprestimosOcultos || []).includes(e.id); });
 
     // Renderiza a lista certa dependendo da aba ativa
     if (filtroAtivo === "esperando") {
@@ -96,7 +99,7 @@ function normalizarStatus(status) {
 function obterListaFiltrada(lista) {
   const listaVisivel = lista.filter(emp => {
     // CORREÇÃO AQUI: Verifica se foi ocultado no banco pelo seu UsuarioService
-    if (emp.visivelAluno === false) {
+    if (emp.ocultoProfessor && normalizarStatus(emp.status) === "devolvido") {
       return false;
     }
 
@@ -104,7 +107,7 @@ function obterListaFiltrada(lista) {
       return true;
     }
 
-    return emp.status !== "devolvido";
+    return modoDevolucao || normalizarStatus(emp.status) !== "devolvido";
   });
 
   return listaVisivel.filter(emp => {
@@ -122,10 +125,10 @@ function obterListaFiltrada(lista) {
   });
 }
 
-function renderTabela(lista) {
+function renderTabela(lista, filtrar = true) {
   tbody.innerHTML = "";
 
-  const listaFiltrada = obterListaFiltrada(lista);
+  const listaFiltrada = filtrar ? obterListaFiltrada(lista) : lista;
 
   if (!listaFiltrada.length) {
     tbody.innerHTML = `
@@ -181,18 +184,12 @@ function renderTabela(lista) {
     const turmaAluno = emp.turma || emp.alunoTurma || "-";
     const tituloLivro = emp.tituloLivro || emp.livroTitulo || emp.titulo || emp.livro || "-";
 
-    tr.innerHTML = `
-      <td>${nomeAluno}</td>
-      <td>${turmaAluno}</td>
-      <td>${tituloLivro}</td>
-      <td>${emp.retiradoEm ? formatar(emp.retiradoEm) : "-"}</td>
-      <td>${emp.prazoEntrega ? formatar(emp.prazoEntrega) : "-"}</td>
-      <td>
-        <span class="status ${statusClass}">
-          ${status}
-        </span>
-      </td>
-    `;
+    [nomeAluno, turmaAluno, tituloLivro, emp.retiradoEm ? formatar(emp.retiradoEm) : '-', emp.prazoEntrega ? formatar(emp.prazoEntrega) : '-'].forEach(texto => {
+      const td = document.createElement('td'); td.textContent = texto; tr.appendChild(td);
+    });
+    const tdStatus = document.createElement('td'), badge = document.createElement('span');
+    badge.className = `status ${statusClass}`; badge.textContent = status;
+    tdStatus.appendChild(badge); tr.appendChild(tdStatus);
 
     tbody.appendChild(tr);
   });
@@ -213,76 +210,13 @@ document.getElementById("btnAtualizarEmprestimos")?.addEventListener("click", ()
 
 window.PageGuard?.enablePullToRefresh(carregar);
 
-document.getElementById("searchInput")?.addEventListener("input", (e) => {
-  const texto = e.target.value.toLowerCase();
-  let baseDados = filtroAtivo === "esperando" ? RESERVAS : EMPRESTIMOS;
-
-  // Usa o filtro base para não buscar itens que foram apagados
-  const dadosAtivos = obterListaFiltrada(baseDados);
-
-  const filtrados = dadosAtivos.filter(item => {
-    const aluno = (item.nomeUsuario || item.usuarioNome || item.nome || item.aluno || "").toLowerCase();
-    const turma = (item.turma || item.alunoTurma || "").toLowerCase();
-    const livro = (item.tituloLivro || item.livroTitulo || item.titulo || item.livro || "").toLowerCase();
-    
-    return aluno.includes(texto) || turma.includes(texto) || livro.includes(texto);
-  });
-
-  // Renderiza pulando a filtragem principal para não perder o texto da busca
-  tbody.innerHTML = "";
-  if (!filtrados.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:20px;">Nenhum registro encontrado.</td></tr>`;
-    return;
-  }
-  
-  // Reutiliza a lógica de renderização injetando os itens filtrados na tela...
-  // Para manter o código simples, desabilitamos o search complexo aqui e usamos apenas o renderTabela
-  // modificando as variáveis temporariamente se precisar, ou recriando a tabela.
-  // Uma solução melhor é forçar renderTabela a aceitar os filtrados diretos (já o fazemos abaixo)
+document.getElementById('searchInput')?.addEventListener('input', event => {
+  const texto = event.target.value.trim().toLowerCase();
+  const base = filtroAtivo === 'esperando' ? RESERVAS : EMPRESTIMOS;
+  const resultados = obterListaFiltrada(base).filter(item => [item.nomeUsuario, item.usuarioNome, item.turma, item.tituloLivro, item.titulo]
+    .some(value => String(value || '').toLowerCase().includes(texto)));
+  renderTabela(resultados, false);
 });
-
-// Correção para o Input Search
-document.getElementById("searchInput")?.addEventListener("input", (e) => {
-  const texto = e.target.value.toLowerCase();
-  const baseDados = filtroAtivo === "esperando" ? RESERVAS : EMPRESTIMOS;
-  const listaAtiva = obterListaFiltrada(baseDados);
-
-  if (!texto) {
-    renderTabela(baseDados);
-    return;
-  }
-
-  const result = listaAtiva.filter(item => {
-    const aluno = (item.nomeUsuario || item.usuarioNome || item.nome || item.aluno || "").toLowerCase();
-    const turma = (item.turma || item.alunoTurma || "").toLowerCase();
-    const livro = (item.tituloLivro || item.livroTitulo || item.titulo || item.livro || "").toLowerCase();
-    return aluno.includes(texto) || turma.includes(texto) || livro.includes(texto);
-  });
-  
-  // Fake update array apenas para renderização visual da pesquisa
-  const bk = filtroAtivo;
-  filtroAtivo = "busca-temporaria";
-  
-  tbody.innerHTML = "";
-  result.forEach(emp => {
-      // (mesma lógica de tabela simplificada para a busca)
-      const tr = document.createElement("tr");
-      const statusNormal = normalizarStatus(emp.status);
-      let status = statusNormal === "pendente" ? "Aguardando" : statusNormal === "devolvido" ? "Devolvido" : "Em andamento";
-      
-      tr.innerHTML = `
-        <td>${emp.nomeUsuario || emp.nome || "-"}</td>
-        <td>${emp.turma || "-"}</td>
-        <td>${emp.tituloLivro || emp.titulo || "-"}</td>
-        <td>${emp.retiradoEm ? formatar(emp.retiradoEm) : "-"}</td>
-        <td>${emp.prazoEntrega ? formatar(emp.prazoEntrega) : "-"}</td>
-        <td><span class="status active">${status}</span></td>
-      `;
-      tbody.appendChild(tr);
-  });
-  filtroAtivo = bk;
-});
-
 
 // ========================================
 
@@ -308,7 +242,8 @@ document.querySelectorAll("[data-filter]").forEach(btn => {
     btnExcluirGeral.textContent = textosBotao[filtroAtivo] || "🗑️ Apagar";
 
     if (filtroAtivo === "devolucao") {
-      btnExcluirGeral.style.display = "none";
+      btnExcluirGeral.style.display = "inline-flex";
+      btnExcluirGeral.textContent = "Ocultar devolvidos";
     } else {
       btnExcluirGeral.style.display = "inline-flex";
     }
@@ -407,11 +342,11 @@ btnNegarModal.addEventListener("click", async () => {
 btnExcluirGeral.addEventListener("click", async () => {
   // Pega apenas os itens que estão filtrados na tela agora
   const listaBase = filtroAtivo === "esperando" ? RESERVAS : EMPRESTIMOS;
-  const listaAtual = obterListaFiltrada(listaBase);
+  const listaAtual = obterListaFiltrada(listaBase).filter(item => normalizarStatus(item.status) === "devolvido");
   const idsParaApagar = listaAtual.map(item => item.id);
 
   if (idsParaApagar.length === 0) {
-    window.showAppMessage?.("Não há registros visíveis para apagar.");
+    window.showAppMessage?.("Somente empréstimos devolvidos podem ser ocultados.");
     return;
   }
 
@@ -426,12 +361,12 @@ btnExcluirGeral.addEventListener("click", async () => {
       await UsuarioService.ocultarReservas(usuario.uid, idsParaApagar);
       
       // Atualiza a lista local na hora para os itens sumirem imediatamente da tela
-      listaAtual.forEach(item => item.visivelAluno = false);
+      listaAtual.forEach(item => item.ocultoProfessor = true);
       renderTabela(RESERVAS);
     } else {
       await UsuarioService.ocultarEmprestimos(usuario.uid, idsParaApagar);
       
-      listaAtual.forEach(item => item.visivelAluno = false);
+      listaAtual.forEach(item => item.ocultoProfessor = true);
       renderTabela(EMPRESTIMOS);
     }
     

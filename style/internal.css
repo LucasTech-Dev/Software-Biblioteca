@@ -1,0 +1,178 @@
+/* Tema compartilhado das páginas operacionais da Escola Riachuelo. */
+:root {
+  --app-blue: #38566d;
+  --app-blue-hover: #2d465b;
+  --app-blue-soft: #e7edf1;
+  --app-bg: #f1f3f4;
+  --app-line: #dce2e6;
+  --app-ink: #263744;
+  --app-muted: #5c6c79;
+}
+body.app-internal {
+  --bg: var(--app-bg);
+  --surface: #fff;
+  --ink: var(--app-ink);
+  --ink-soft: #495c6b;
+  --ink-muted: var(--app-muted);
+  --accent: var(--app-blue);
+  --accent-light: #526e82;
+  --line: var(--app-line);
+  --warm: var(--app-blue-soft);
+  --purple: var(--app-blue);
+  --purple-bg: var(--app-blue-soft);
+  --teal: var(--app-blue);
+  --teal-bg: var(--app-blue-soft);
+  --amber: var(--app-blue);
+  --amber-bg: var(--app-blue-soft);
+  --green: var(--app-blue);
+  --green-bg: var(--app-blue-soft);
+  --coral: var(--app-blue);
+  --coral-bg: var(--app-blue-soft);
+  --blue: var(--app-blue);
+  --blue-bg: var(--app-blue-soft);
+  /* Tokens do DaisyUI utilizado nas telas de gestão. */
+  --p: 43% .045 245;
+  --pc: 100% 0 0;
+  margin: 0;
+  min-height: 100vh;
+  background: var(--app-bg);
+  color: var(--app-ink);
+  font-family: 'DM Sans', sans-serif;
+  line-height: 1.5;
+}
+.app-internal *, .app-internal *::before, .app-internal *::after { box-sizing: border-box; }
+
+/* Cabeçalho e introdução formam uma área contínua, sem faixas decorativas. */
+.app-internal > header,
+.app-internal > section.bg-escola-blue {
+  margin: 0;
+  width: 100%;
+  background: var(--app-blue);
+  color: #fff;
+  border: 0;
+  box-shadow: none;
+  padding: 22px clamp(20px, 4vw, 56px);
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.app-internal .bg-escola-blue { background-color: var(--app-blue); }
+.app-internal .text-escola-blue { color: var(--app-blue); }
+.app-internal > header .logo { flex-wrap: wrap; row-gap: 4px; min-width: 0; text-decoration: none; }
+.app-internal > header .logo-mark { color: #fff; font-size: clamp(20px, 2.2vw, 27px); line-height: 1.3; }
+.app-internal > header .logo-tag { color: #dce6ed; letter-spacing: .08em; }
+.app-internal > header :is(.header-meta, .header-sub) { color: #dce6ed; }
+.app-internal .header-actions { flex-wrap: wrap; gap: 12px; }
+.app-internal .hero {
+  background: var(--app-blue);
+  border: 0;
+  padding: 24px clamp(20px, 4vw, 56px) 36px;
+  gap: 24px;
+}
+.app-internal .hero h1 { color: #fff; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.2; }
+.app-internal .hero h1 span { color: #e2ebf1; }
+.app-internal .hero :is(.hero-desc, p) { color: #e0e8ee; font-size: 14px; line-height: 1.7; font-weight: 400; }
+.app-internal .page-hero,
+.app-internal .search-bar-wrap,
+.app-internal .page-navigation { background: var(--app-bg); border-bottom: 0; }
+.app-internal .page-navigation { padding: 16px clamp(20px, 4vw, 56px); }
+.app-internal .stats:empty { display: none; }
+.app-internal .stats { background: var(--app-blue); box-shadow: none; }
+.app-internal .section-line { display: none; }
+.app-internal > main { width: 100%; }
+
+/* Cartões de conteúdo: superfície neutra, uma borda e sombra discreta. */
+.app-internal :is(.card, .book-card, .module-card, .loan-card, .emprestimo-card, .summary-card, .stat-card) {
+  border: 1px solid var(--app-line);
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgba(32, 50, 64, .035);
+  background: #fff;
+}
+.app-internal :is(.card, .book-card, .module-card, .loan-card):hover {
+  transform: none;
+  box-shadow: 0 4px 14px rgba(32, 50, 64, .07);
+}
+.app-internal .card.shadow-xl { box-shadow: 0 2px 8px rgba(32, 50, 64, .035); }
+.app-internal .card.border-l-4 { border-width: 1px; border-color: var(--app-line) !important; }
+.app-internal .card-body { gap: 16px; padding: clamp(20px, 3vw, 28px); }
+.app-internal .card-title { font-size: 21px; line-height: 1.35; }
+.app-internal :is(.book-cover, .book-cover-wrap) { box-shadow: none; }
+.app-internal :is(.toolbar, .page-hero, .page-hero-actions) { gap: 16px; flex-wrap: wrap; }
+.app-internal :is(input, select, textarea) { border-color: var(--app-line); }
+.app-internal :is(button, a, input, select, textarea):focus-visible { outline: 3px solid #7191aa; outline-offset: 3px; }
+.app-internal .btn-primary { background: var(--app-blue); border-color: var(--app-blue); color: #fff; box-shadow: none; }
+.app-internal .btn-primary:hover { background: var(--app-blue-hover); border-color: var(--app-blue-hover); }
+.app-internal .btn-logout { box-shadow: none; min-height: 44px; }
+.app-internal .btn-logout:hover { transform: none; background: rgba(255,255,255,.16); border-color: #d7e1e9; box-shadow: none; }
+.app-internal .btn-logout svg { stroke: currentColor; }
+.app-internal > footer { background: transparent; color: var(--app-muted); border-color: var(--app-line); gap: 12px; flex-wrap: wrap; }
+
+.app-internal > :is(.toolbar, .filters, .actions-bar),
+.app-internal .page-search { background: var(--app-bg); border: 0; }
+.app-internal .page-search { padding: 20px clamp(20px, 4vw, 56px) 0; }
+.app-internal > header .page-navigation { padding: 0; background: transparent; }
+.app-internal > header .page-navigation button { min-height: 44px; background: transparent; color: white; border-color: #b4c4d0; box-shadow: none; }
+.app-internal .filters { flex-wrap: wrap; }
+.app-internal :is(.toolbar, .filters, .actions-bar) { max-width: 100%; }
+
+/* Homes: cada destino apresenta uma descrição e um único acesso por teclado. */
+.app-home .hero { align-items: flex-start; }
+.app-home .hero h1 { max-width: 620px; }
+.app-home .hero-desc { max-width: 390px; }
+.app-home main { max-width: none; padding: 32px clamp(20px, 3vw, 56px); }
+.app-home .section-header { margin-bottom: 20px; }
+.app-home .section-title { font-family: 'DM Sans', sans-serif; font-size: 16px; color: var(--app-muted); font-weight: 500; }
+.app-home .modules { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-bottom: 12px; }
+.app-home .module-card {
+  display: flex;
+  flex-direction: column;
+  color: var(--app-ink);
+  text-decoration: none;
+  animation: none;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.app-home .module-card:hover { border-color: #a0b3c0; }
+.app-home .module-header { padding: 24px 24px 12px; gap: 12px; }
+.app-home .module-icon { width: 36px; height: 36px; padding: 6px; border-radius: 10px; background: var(--app-blue-soft); color: var(--app-blue); }
+.app-home .module-icon svg { width: 24px; height: 24px; }
+.app-home .module-name { color: var(--app-ink); font-family: 'DM Sans', sans-serif; font-size: 18px; font-weight: 600; }
+.app-home .module-body { padding: 0 24px 16px; flex: 1; }
+.app-home .module-desc { margin: 0; font-size: 14px; line-height: 1.6; color: var(--app-muted); font-weight: 400; }
+.app-home .module-footer { justify-content: flex-end; border: 0; padding: 0 24px 20px; }
+.app-home .btn-link { min-height: 32px; color: var(--app-blue); font-size: 13px; font-weight: 600; gap: 8px; }
+
+@media (min-width: 901px) {
+  .app-home:has(.mod-usuario[href="usuario.html"]) .modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .app-home .modules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .app-internal > header { align-items: flex-start; padding: 18px 20px; }
+  .app-internal > header .logo { flex-direction: column; align-items: flex-start; }
+  .app-internal > header .header-actions { width: 100%; justify-content: space-between; }
+  .app-internal .hero { flex-direction: column; padding: 20px 20px 28px; }
+  .app-internal .hero-desc { max-width: 100%; }
+  .app-internal > main { padding-left: 20px; padding-right: 20px; }
+  .app-internal :is(.page-hero, .page-hero-actions, .toolbar-left, .toolbar-right) { min-width: 0; flex-wrap: wrap; }
+  .app-internal .search-input-wrap { min-width: 0; }
+  .app-home .modules { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-internal *, .app-internal *::before, .app-internal *::after { animation: none !important; transition: none !important; }
+}
+
+/* Capas reais preservam a proporção da edição; ausência não bloqueia o catálogo. */
+.app-internal :is(.book-cover, .modal-cover) { position: relative; }
+.app-internal img[data-book-cover] { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; background: #edf0f2; }
+.app-internal [hidden] { display: none !important; }
+.app-internal .cover-placeholder { display: grid; place-items: center; width: 100%; height: 100%; min-height: 80px; padding: 10px; font: 13px/1.5 'DM Sans', sans-serif; color: var(--app-muted); text-align: center; }
+.app-internal .cover-editor { margin-top: 24px; border-top: 1px solid var(--app-line); padding-top: 16px; }
+.app-internal .cover-editor summary { cursor: pointer; color: var(--app-blue); font-weight: 600; min-height: 44px; }
+.app-internal .cover-editor-form { display: grid; gap: 12px; margin-top: 12px; }
+.app-internal .cover-editor-form label { display: grid; gap: 8px; font-size: 14px; }
+.app-internal .cover-editor-form input { max-width: 100%; width: 100%; border: 1px solid var(--app-line); border-radius: 8px; padding: 10px; font: inherit; }
+.app-internal .cover-editor-form p, .app-internal .cover-editor-hint { color: var(--app-muted); font-size: 13px; }
+.app-internal .cover-editor-preview { width: 90px; height: 135px; object-fit: contain; }
+.app-internal .cover-editor-form button { min-height: 44px; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+.app-internal .cover-editor-form input { font-size: 16px; }
+.app-internal .cover-editor-form button:disabled { opacity: .65; cursor: wait; }

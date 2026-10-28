@@ -11,7 +11,13 @@ onAuthStateChanged(auth, async user => {
     if (!user.emailVerified) return window.location.replace("verificarEmail.html");
     await user.getIdToken(true);
     const perfil = await getDocFromServer(doc(db, "usuarios", user.uid));
-    destinoPerfilLogin(perfil.exists() ? perfil.data() : null, true);
+    const dados = perfil.exists() ? perfil.data() : null;
+    const destino = destinoPerfilLogin(dados, true);
+    const pagina = window.location.pathname.split('/').pop().replace(/\.html$/, '');
+    const exclusivasProfessor = ['telaProfessor', 'usuarioProfessor', 'emprestimos', 'devolucao', 'relatorio', 'administracao', 'addLivros'];
+    const exclusivasAluno = ['indexTelaAluno', 'meusEmprestimos', 'usuario'];
+    if ((exclusivasProfessor.includes(pagina) && dados.perfil !== 'professor') ||
+        (exclusivasAluno.includes(pagina) && dados.perfil !== 'aluno')) return window.location.replace(destino);
     window.PageGuard?.ready();
   } catch (error) {
     console.error("Acesso indisponível:", error);

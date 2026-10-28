@@ -1,7 +1,7 @@
 import { before, after, beforeEach, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 
 let env;
 const perfil = (uid, papel = 'aluno', extra = {}) => ({
@@ -80,10 +80,10 @@ test('aluno não altera acervo, empréstimos, permissões ou aprova reservas', a
 
 test('aluno reserva e cancela somente em seu nome', async () => {
   const db = banco('aluno');
-  await assertSucceeds(setDoc(doc(db, 'reservas/nova'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
+  await assertFails(setDoc(doc(db, 'reservas/nova'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
   await assertFails(setDoc(doc(db, 'reservas/forjada'), { usuarioId: 'outro', status: 'PENDENTE', professorId: null }));
   await assertFails(updateDoc(doc(banco('outro'), 'reservas/reserva'), { status: 'CANCELADA' }));
-  await assertSucceeds(updateDoc(doc(db, 'reservas/reserva'), { status: 'CANCELADA' }));
+  await assertFails(updateDoc(doc(db, 'reservas/reserva'), { status: 'CANCELADA' }));
 });
 
 test('professor ativo gerencia acervo, empréstimos, reservas e bloqueia usuários', async () => {
@@ -175,6 +175,81 @@ test('confirmação libera operações com token atualizado e não libera contas
   await assertFails(getDoc(doc(pendente, 'acervo/livro')));
   const confirmado = banco('aluno');
   await assertSucceeds(getDoc(doc(confirmado, 'acervo/livro')));
-  await assertSucceeds(setDoc(doc(confirmado, 'reservas/confirmada'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
+  await assertFails(setDoc(doc(confirmado, 'reservas/confirmada'), { usuarioId: 'aluno', status: 'PENDENTE', professorId: null }));
   await assertFails(getDoc(doc(banco('aluno-bloqueado'), 'acervo/livro')));
+});
+
+
+const capa = (uid = 'professor') => ({ livroId: 'livro', imagem: 'https://capas.test/livro.jpg', atualizadoPor: uid, atualizadoEm: serverTimestamp() });
+
+test('somente professor ativo e verificado pode salvar capa; aluno pode consultar', async () => {
+  const professor = banco('professor');
+  await assertSucceeds(setDoc(doc(professor, 'capasLivros/livro'), capa()));
+  await assertSucceeds(getDoc(doc(banco('aluno'), 'capasLivros/livro')));
+  await assertSucceeds(updateDoc(doc(professor, 'capasLivros/livro'), { imagem: 'data:image/jpeg;base64,YWJjZA==', atualizadoEm: serverTimestamp() }));
+  await assertFails(setDoc(doc(banco('aluno'), 'capasLivros/livro'), capa('aluno')));
+  for (const uid of ['professor-bloqueado', 'professor-inativo']) {
+    await assertFails(setDoc(doc(banco(uid), 'capasLivros/livro'), capa(uid)));
+    await assertFails(getDoc(doc(banco(uid), 'capasLivros/livro')));
+  }
+  const naoVerificado = env.authenticatedContext('professor', { email_verified: false }).firestore();
+  await assertFails(setDoc(doc(naoVerificado, 'capasLivros/livro'), capa()));
+  await assertFails(getDoc(doc(naoVerificado, 'capasLivros/livro')));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'capasLivros/livro')));
+});
+
+test('capa exige imagem segura, tamanho limitado e autoria correta sem outros campos', async () => {
+  const db = banco('professor');
+  for (const imagem of ['javascript:alert(1)', 'data:image/svg+xml;base64,YWJjZA==', 'http://capas.test/a.jpg', 'data:image/jpeg;base64,' + 'A'.repeat(240000)]) {
+    await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), imagem }));
+  }
+  await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), quantidadeTotal: 99 }));
+  await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), atualizadoPor: 'outro' }));
+  await assertFails(setDoc(doc(db, 'capasLivros/livro'), { ...capa(), livroId: 'outro-livro' }));
+});
+
+
+async function estoqueReservavel() {
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'acervo/fisico'), {
+    supabaseId: 1, ativo: true, titulo: 'Livro', quantidadeTotal: 2,
+    quantidadeDisponivel: 2, quantidadeReservada: 0, quantidadeEmprestada: 0, status: 'disponivel'
+  }));
+}
+function pedidoAtomico(db, id, { uid = 'aluno', quantidade = 1, extra = {}, trava = true, estoque = true } = {}) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'reservas', id), { usuarioId: uid, livroId: 'fisico', supabaseId: 1,
+    professorId: null, status: 'PENDENTE', dataSolicitacao: serverTimestamp() });
+  if (trava) batch.set(doc(db, 'reservasAtivas', `${uid}_fisico`), { usuarioId: uid, livroId: 'fisico', reservaId: id });
+  if (estoque) batch.update(doc(db, 'acervo/fisico'), { quantidadeDisponivel: 2 - quantidade,
+    quantidadeReservada: quantidade, ultimaReservaId: id, atualizadoEm: serverTimestamp(),
+    status: quantidade < 2 ? 'disponivel' : 'indisponivel', ...extra });
+  return batch.commit();
+}
+
+test('reserva exige estoque e trava na mesma operação e não permite falsificar quantidades', async () => {
+  await estoqueReservavel(); const db = banco('aluno');
+  await assertFails(pedidoAtomico(db, 'sem-trava', { trava: false }));
+  await assertFails(pedidoAtomico(db, 'sem-estoque', { estoque: false }));
+  await assertFails(pedidoAtomico(db, 'duas-copias', { quantidade: 2 }));
+  await assertFails(pedidoAtomico(db, 'forjada', { uid: 'outro' }));
+  await assertFails(pedidoAtomico(db, 'total-forjado', { extra: { quantidadeTotal: 999 } }));
+  await assertFails(pedidoAtomico(db, 'emprestado-forjado', { extra: { quantidadeEmprestada: 99 } }));
+  await assertSucceeds(pedidoAtomico(db, 'correta'));
+  await assertFails(pedidoAtomico(db, 'duplicada'));
+  await assertFails(updateDoc(doc(db, 'acervo/fisico'), { quantidadeDisponivel: 0, quantidadeReservada: 2 }));
+  await assertFails(deleteDoc(doc(db, 'reservasAtivas/aluno_fisico')));
+  await assertFails(getDoc(doc(banco('outro'), 'reservasAtivas/aluno_fisico')));
+});
+
+test('cancelamento exige devolver exatamente um exemplar e não pode ser repetido', async () => {
+  await estoqueReservavel(); const db = banco('aluno'); await pedidoAtomico(db, 'correta');
+  await assertFails(updateDoc(doc(db, 'reservas/correta'), { status: 'CANCELADA' }));
+  const cancelar = () => {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'reservas/correta'), { status: 'CANCELADA' });
+    batch.update(doc(db, 'acervo/fisico'), { quantidadeDisponivel: 2, quantidadeReservada: 0,
+      ultimaReservaId: 'correta', status: 'disponivel', atualizadoEm: serverTimestamp() });
+    batch.delete(doc(db, 'reservasAtivas/aluno_fisico')); return batch.commit();
+  };
+  await assertSucceeds(cancelar()); await assertFails(cancelar());
 });

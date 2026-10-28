@@ -1,3 +1,4 @@
+import { escapeHtml } from './safeHtml.js';
 // ========================================
 // IMPORTS
 // ========================================
@@ -56,7 +57,7 @@ function renderHistorico(historico) {
     const devolucao = formatar(livro.devolvidoEm || livro.dataDevolucao || livro.atualizadoEm);
 
     div.innerHTML = `
-      <strong>${titulo}</strong>
+      <strong>${escapeHtml(titulo)}</strong>
       • Retirada: ${retirada}
       • Devolução: ${devolucao}
       • Status: Devolvido
@@ -90,7 +91,7 @@ function renderNotificacoes(notificacoes) {
 
     div.innerHTML = `
       <div class="notif-content">
-        <span class="notif-text">${mensagem}</span>
+        <span class="notif-text">${escapeHtml(mensagem)}</span>
         <small class="notif-date">${dataNotif}</small>
       </div>
     `;
@@ -218,6 +219,9 @@ document.getElementById("btnAlterarSenha")?.addEventListener("click", async () =
     document.getElementById("novaSenha").value = "";
   } catch (error) {
     console.error("Erro ao alterar a senha:", error);
-    window.showAppMessage?.("Erro ao alterar senha.");
+    const mensagem = error.code === 'auth/requires-recent-login'
+      ? 'Por segurança, saia e entre novamente na conta antes de alterar a senha.'
+      : error.code === 'auth/weak-password' ? 'Escolha uma senha mais forte.' : 'Não foi possível alterar a senha. Tente novamente.';
+    window.showAppMessage?.(mensagem);
   }
 });
