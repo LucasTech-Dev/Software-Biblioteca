@@ -65,6 +65,8 @@ export async function criarSimulacao(env) {
       if (nome !== 'biblioteca_salvar_quantidade') throw new Error('RPC desconhecida');
       if (auth.currentUser?.uid !== 'professor') return { error: new Error('Apenas professores') };
       if (supabase.falharQuantidade) return { error: new Error('Supabase indisponível') };
+      if (supabase.rpcQuantidadeAusente) return { error: { code: 'PGRST202', message: 'Função ausente' } };
+      if (p_quantidade === null) return { error: { code: '22023', message: 'Quantidade inválida' } };
       const livro = catalogo.find(l => String(l.id) === p_livro_id);
       if (p_versao < livro.quantidade_versao) return { error: new Error('Versão antiga') };
       livro.quantidade = p_quantidade; livro.quantidade_versao = p_versao;
@@ -139,6 +141,7 @@ export async function criarSimulacao(env) {
   return {
     catalogo, errors, operacoes, LivroService, ReservaService, EmprestimoService,
     falharSincronizacaoQuantidade(value) { supabase.falharQuantidade = value; },
+    removerRpcQuantidade(value) { supabase.rpcQuantidadeAusente = value; },
     importarServico: nome => importar(`firebase/services/${nome}.js`),
     entrar(uid) {
       auth.currentUser = users[uid];

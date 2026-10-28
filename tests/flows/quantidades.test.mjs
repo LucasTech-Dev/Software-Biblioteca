@@ -48,3 +48,13 @@ test('falha do Supabase deixa pendência persistente e salvar novamente recupera
   assert.equal(l.quantidadeTotal, 3); assert.equal(l.quantidadeSyncPendente, false);
   assert.equal(app.catalogo[0].quantidade, 3);
 });
+
+test('lote não cria estoque nem altera quantidades quando a função do Supabase não está instalada', async () => {
+  const app = await criarSimulacao(env);
+  app.catalogo.push({ id: 1, titulo: 'Livro', quantidade: 1, quantidade_versao: 0 });
+  app.removerRpcQuantidade(true);
+  const Q = (await app.importarServico('QuantidadeService')).default;
+  await assert.rejects(Q.inicializarCatalogo(), /arquivo supabase.quantidades.sql completo/);
+  assert.equal((await app.estado()).acervo.length, 0);
+  assert.equal(app.catalogo[0].quantidade_versao, 0);
+});

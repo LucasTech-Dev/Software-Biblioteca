@@ -59,6 +59,7 @@ class QuantidadeService {
 
   async inicializarCatalogo(onProgress = () => {}) {
     await exigirProfessorVerificado();
+    await SupabaseLivroService.validarConfiguracaoQuantidades();
     const livros = await SupabaseLivroService.buscarTodos();
     const acervo = await FirestoreAcervoService.listar();
     const indice = new Map(acervo.map(l => [String(l.supabaseId), l]));

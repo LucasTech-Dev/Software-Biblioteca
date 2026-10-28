@@ -35,6 +35,17 @@ class SupabaseLivroService {
         return data;
     }
 
+    async validarConfiguracaoQuantidades() {
+        // Argumentos inválidos fazem a função validar a autorização e retornar
+        // antes de qualquer escrita. Evita iniciar o lote sem a RPC instalada.
+        const { error } = await supabase.rpc('biblioteca_salvar_quantidade', {
+            p_livro_id: null, p_quantidade: null, p_versao: null
+        });
+        if (error?.code === '22023') return;
+        if (error?.code === 'PGRST202') throw new Error('A função de quantidades não está instalada no Supabase. Execute o arquivo supabase.quantidades.sql completo e tente novamente.');
+        throw error || new Error('A função de quantidades não retornou a validação esperada. Confira a configuração do Supabase.');
+    }
+
     /**
      * Busca um livro pelo ID do Supabase.
      */

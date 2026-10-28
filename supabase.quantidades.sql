@@ -45,3 +45,6 @@ $$;
 revoke all on function public.biblioteca_salvar_quantidade(text, integer, bigint) from public;
 grant execute on function public.biblioteca_salvar_quantidade(text, integer, bigint) to anon, authenticated;
 commit;
+
+-- Atualiza o cache da API após instalar/alterar a assinatura da função.
+notify pgrst, 'reload schema';
