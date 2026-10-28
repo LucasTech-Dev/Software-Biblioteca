@@ -1,6 +1,7 @@
 import { escapeHtml, argumentoHtml } from './safeHtml.js';
 import { imagemCapa, carregarCapas } from './bookCovers.js';
 import { adicionarEditorCapa } from './coverEditor.js';
+import { adicionarEditorQuantidade, adicionarInicializacaoCatalogo } from './quantityEditor.js';
 import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
@@ -47,6 +48,7 @@ onAuthStateChanged(auth, async (user) => {
 
   try {
     await carregarLivros();
+    await adicionarInicializacaoCatalogo(carregarLivros);
   } finally {
     window.PageGuard?.ready();
   }
@@ -300,6 +302,8 @@ async function openModal(id) {
     </div>
     
     <div class="modal-info-grid" style="margin-top: 15px;">
+      <div class="modal-info-item"><label>Exemplares</label><span>${escapeHtml(l.firestoreId ? l.quantidadeTotal : l.quantidadeCatalogo ?? 'Não configurado')}</span></div>
+      <div class="modal-info-item"><label>Disponíveis para reserva</label><span>${escapeHtml(l.quantidadeDisponivel)}</span></div>
       <div class="modal-info-item"><label>ISBN</label><span>${escapeHtml(l.isbn || '-')}</span></div>
       <div class="modal-info-item"><label>Editora</label><span>${escapeHtml(l.editora || '-')}</span></div>
     </div>
@@ -321,6 +325,7 @@ async function openModal(id) {
   `;
 
   const modal = document.getElementById('modal-body');
+  adicionarEditorQuantidade(modal, l, async () => { await carregarLivros(); openModal(id); });
   const mapa = new Map([[String(reserveId), l]]);
   carregarCapas(modal, mapa);
   adicionarEditorCapa(modal, l, (imagem, atualizarModal) => {

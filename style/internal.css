@@ -166,8 +166,8 @@ body.app-internal {
 .app-internal img[data-book-cover] { width: 100%; height: 100%; object-fit: contain; border-radius: 8px; background: #edf0f2; }
 .app-internal [hidden] { display: none !important; }
 .app-internal .cover-placeholder { display: grid; place-items: center; width: 100%; height: 100%; min-height: 80px; padding: 10px; font: 13px/1.5 'DM Sans', sans-serif; color: var(--app-muted); text-align: center; }
-.app-internal .cover-editor { margin-top: 24px; border-top: 1px solid var(--app-line); padding-top: 16px; }
-.app-internal .cover-editor summary { cursor: pointer; color: var(--app-blue); font-weight: 600; min-height: 44px; }
+.app-internal .cover-editor, .app-internal .quantity-editor { margin-top: 24px; border-top: 1px solid var(--app-line); padding-top: 16px; }
+.app-internal .cover-editor summary, .app-internal .quantity-editor summary { cursor: pointer; color: var(--app-blue); font-weight: 600; min-height: 44px; }
 .app-internal .cover-editor-form { display: grid; gap: 12px; margin-top: 12px; }
 .app-internal .cover-editor-form label { display: grid; gap: 8px; font-size: 14px; }
 .app-internal .cover-editor-form input { max-width: 100%; width: 100%; border: 1px solid var(--app-line); border-radius: 8px; padding: 10px; font: inherit; }

@@ -309,14 +309,15 @@ test('duplicidade real compara título/autor normalizados sem confundir ediçõe
   assert.equal((await service.buscarDuplicados({ ...entrada, isbn: null, autores: [entrada.autor] })).length, 1);
   assert.equal((await service.buscarDuplicados({ ...entrada, isbn: '9780306406157', autores: [entrada.autor] })).length, 0);
 });
-test('serviço propaga erros de leitura e mantém whitelist das seis colunas na inserção', async () => {
+test('serviço propaga erros de leitura e limita inserção às colunas do catálogo e quantidade', async () => {
   const x = await supabaseFixture([], new Error('Sem acesso'));
   await assert.rejects(x.service.buscarDuplicados(entrada), /Sem acesso/);
   await assert.rejects(x.service.buscarPorISBN(isbn), /Sem acesso/);
   const y = await supabaseFixture();
   await y.service.criarLivro({ titulo: 'Livro', autores: ['Autor'], editora: 'Não enviar', fonte: 'Não enviar' });
   const payload = y.chamadas.find(c => c[0] === 'insert')[1][0];
-  assert.deepEqual(Object.keys(payload).sort(), ['autores', 'capa', 'categorias', 'descricao', 'isbn', 'titulo']);
+  assert.deepEqual(Object.keys(payload).sort(), ['autores', 'capa', 'categorias', 'descricao', 'isbn', 'quantidade', 'titulo']);
+  assert.equal(payload.quantidade, 1);
   assert.equal(payload.isbn, null);
 });
 

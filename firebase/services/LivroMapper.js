@@ -51,6 +51,7 @@ class LivroMapper {
             supabaseId: livroSupabase.id,
 
             firestoreId: livroAcervo?.id ?? null,
+            quantidadeCatalogo: livroSupabase.quantidade ?? null,
 
             //-------------------------
             // Catálogo

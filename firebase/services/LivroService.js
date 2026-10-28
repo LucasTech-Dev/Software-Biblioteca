@@ -225,6 +225,11 @@ class LivroService {
                 ativo: true 
             });
 
+            if (Number.isInteger(livro.quantidade) && livro.quantidade !== quantidade) {
+                const { default: QuantidadeService } = await import('./QuantidadeService.js');
+                await QuantidadeService.salvar(livro.id, quantidade);
+            }
+
             return firestoreId;
         } catch (error) {
             console.error("Erro ao adicionar livro ao acervo:", error);

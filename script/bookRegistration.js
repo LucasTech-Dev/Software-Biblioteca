@@ -63,7 +63,7 @@ export class BookRegistration {
       if (livro && await this.acervo.existeNoAcervo(livro.id)) throw new Error('Este livro já está no acervo. Nenhum registro foi alterado.');
       const reutilizado = Boolean(livro);
       if (!livro) {
-        try { livro = await this.catalogo.criarLivro(this.livro); }
+        try { livro = await this.catalogo.criarLivro({ ...this.livro, quantidade: this.quantidade }); }
         catch (error) {
           // Erros explícitos de validação/permissão são recusas. Falhas de
           // transporte não provam que a escrita deixou de acontecer.
@@ -88,7 +88,9 @@ export class BookRegistration {
       const registro = acervo.status === 'fulfilled' ? acervo.value : null;
       const acervoConfirmado = acervo.status === 'fulfilled'
         ? registro != null && String(registro.supabaseId) === String(livro.id) && registro.ativo !== false : null;
-      const quantidadeConfirmada = acervoConfirmado === true && registro.quantidadeTotal === this.quantidade;
+      const quantidadeConfirmada = acervoConfirmado === true && registro.quantidadeTotal === this.quantidade
+        && !registro.quantidadeSyncPendente
+        && (catalogo.value?.quantidade == null || catalogo.value.quantidade === this.quantidade);
       const detalhes = { id: livro.id, livro: catalogoConfirmado ? catalogo.value : livro,
         reutilizado, catalogo: catalogoConfirmado, acervo: acervoConfirmado, quantidadeConfirmada };
       if (catalogoConfirmado !== true || acervoConfirmado !== true || !quantidadeConfirmada) {

@@ -60,13 +60,23 @@ export async function criarSimulacao(env) {
   const cache = new Map();
   const root = new URL('../../', import.meta.url);
   let dbModule;
-  const supabase = { from(table) {
+  const supabase = {
+    async rpc(nome, { p_livro_id, p_quantidade, p_versao }) {
+      if (nome !== 'biblioteca_salvar_quantidade') throw new Error('RPC desconhecida');
+      if (auth.currentUser?.uid !== 'professor') return { error: new Error('Apenas professores') };
+      if (supabase.falharQuantidade) return { error: new Error('Supabase indisponível') };
+      const livro = catalogo.find(l => String(l.id) === p_livro_id);
+      if (p_versao < livro.quantidade_versao) return { error: new Error('Versão antiga') };
+      livro.quantidade = p_quantidade; livro.quantidade_versao = p_versao;
+      return { data: { quantidade: p_quantidade, versao: p_versao }, error: null };
+    },
+    from(table) {
     if (table !== 'livros') throw new Error(`Tabela não simulada: ${table}`);
     let filtros = [], inserts;
     const matches = () => catalogo.filter(row => filtros.every(([key, value]) => row[key] === value));
     const data = () => {
       if (inserts) {
-        const rows = inserts.map(payload => ({ ...payload, id: catalogo.length + 1 }));
+        const rows = inserts.map(payload => ({ quantidade: 1, quantidade_versao: 0, ...payload, id: catalogo.length + 1 }));
         catalogo.push(...rows); inserts = null; return rows;
       }
       return matches();
@@ -128,6 +138,7 @@ export async function criarSimulacao(env) {
   const { exigirProfessorVerificado } = await importar('firebase/verifiedAccess.js');
   return {
     catalogo, errors, operacoes, LivroService, ReservaService, EmprestimoService,
+    falharSincronizacaoQuantidade(value) { supabase.falharQuantidade = value; },
     importarServico: nome => importar(`firebase/services/${nome}.js`),
     entrar(uid) {
       auth.currentUser = users[uid];

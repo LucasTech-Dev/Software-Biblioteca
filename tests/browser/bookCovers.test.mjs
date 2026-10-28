@@ -49,6 +49,10 @@ async function abrir(t, config = {}) {
     if (u.pathname === '/firebase/firestore.js') return js('export const db = {};');
     if (u.pathname === '/firebase/services/LivroService.js') return js(`export default { async listarAcervo() { return [${JSON.stringify({ ...book, ...config.book })}]; } };`);
     if (u.pathname === '/firebase/services/ReservaService.js') return js('export default { async solicitarReserva() {} };');
+    if (u.pathname === '/firebase/services/QuantidadeService.js') return js(`export default { async salvar(id, quantidade) {
+      if (window.__config.quantityError) throw new Error('Quantidade não pode ser menor que os exemplares reservados.');
+      window.__quantidadeSalva = { id, quantidade };
+    } };`);
     if (u.pathname === '/firebase/services/CapasService.js') return js(`export default { async salvar(id, imagem) {
       if (window.__config.saveError) throw { code: 'permission-denied' };
       window.__writes.push({ id, imagem });
@@ -67,6 +71,32 @@ test('preserva imagem existente e não consulta fonte externa', async t => {
   await page.locator('#books-grid img[data-book-cover]').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#books-grid img').getAttribute('src'), 'https://images.test/salva.jpg');
   assert.equal(await page.evaluate(() => window.__searchCalls), 0);
+});
+
+test('professor ajusta quantidade pelo acervo e aluno não recebe esse controle', async t => {
+  const { page } = await abrir(t, { book: { firestoreId: 'fisico', quantidadeTotal: 2, quantidadeDisponivel: 2 } });
+  await page.locator('.book-card').click();
+  await page.locator('.quantity-editor summary').click();
+  await page.locator('.quantity-editor input').fill('4');
+  await page.getByRole('button', { name: 'Salvar quantidade', exact: true }).click();
+  await page.waitForFunction(() => window.__quantidadeSalva?.quantidade === 4);
+  assert.equal((await page.evaluate(() => window.__quantidadeSalva)).id, 12);
+  const aluno = await abrir(t, { role: 'aluno' });
+  await aluno.page.locator('.book-card').click();
+  await aluno.page.getByRole('button', { name: 'Reservar Livro' }).waitFor();
+  assert.equal(await aluno.page.locator('.quantity-editor').count(), 0);
+});
+
+test('redução recusada informa o motivo e permite corrigir sem confirmar sucesso', async t => {
+  const { page } = await abrir(t, { quantityError: true });
+  await page.locator('.book-card').click();
+  await page.locator('.quantity-editor summary').click();
+  await page.locator('.quantity-editor input').fill('0');
+  const save = page.getByRole('button', { name: 'Salvar quantidade', exact: true });
+  await save.click();
+  await page.locator('.quantity-editor [role="status"]').getByText(/não pode ser menor/).waitFor();
+  assert.equal(await save.isDisabled(), false);
+  assert.equal(await page.evaluate(() => window.__quantidadeSalva), undefined);
 });
 
 test('falha da imagem por ISBN recupera capa alternativa e reutiliza cache no modal', async t => {

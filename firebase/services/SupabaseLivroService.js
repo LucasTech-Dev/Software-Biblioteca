@@ -8,16 +8,30 @@ class SupabaseLivroService {
      * Busca todos os livros do catálogo.
      */
     async buscarTodos() {
-        const { data, error } = await supabase
-            .from("livros")
-            .select("*")
-            .order("titulo", { ascending: true });
+        const livros = [];
+        for (let inicio = 0; ; inicio += 500) {
+            const { data, error } = await supabase
+                .from("livros")
+                .select("*")
+                .order("id", { ascending: true }).range(inicio, inicio + 499);
 
-        if (error) {
-            console.error("Erro ao buscar catálogo:", error);
-            throw error;
+            if (error) {
+                console.error("Erro ao buscar catálogo:", error);
+                throw error;
+            }
+
+            livros.push(...(data || []));
+            if (!data || data.length < 500) {
+                return livros.sort((a, b) => String(a.titulo).localeCompare(String(b.titulo), 'pt-BR'));
+            }
         }
+    }
 
+    async salvarQuantidade(id, quantidade, versao) {
+        const { data, error } = await supabase.rpc('biblioteca_salvar_quantidade', {
+            p_livro_id: String(id), p_quantidade: quantidade, p_versao: versao
+        });
+        if (error) throw error;
         return data;
     }
 
@@ -147,7 +161,8 @@ class SupabaseLivroService {
             autores: livro.autores || [],
             categorias: livro.categorias || [],
             capa: livro.capa || null,
-            descricao: livro.desc || livro.descricao || null
+            descricao: livro.desc || livro.descricao || null,
+            quantidade: livro.quantidade ?? 1
         };
 
         const { data, error } = await supabase
