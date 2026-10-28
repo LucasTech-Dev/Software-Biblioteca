@@ -300,9 +300,10 @@ btnConfirmarModal.addEventListener("click", async () => {
 
   try {
     const professor = await UsuarioService.obterUsuarioAtual();
-    await EmprestimoService.aprovarReserva({
+    await ReservaService.aprovarReserva({
       reservaId: reservaSelecionada.id,
       professorId: professor.uid,
+      nomeProfessor: professor.nome,
       dataRetirada: new Date(dataRetiradaInput.value + "T00:00:00"),
       dataEntrega: new Date(dataEntregaInput.value + "T00:00:00")
     });

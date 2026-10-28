@@ -9,7 +9,7 @@ async function abrir(t, pagina, config = {}) {
   const page = await browser.newPage({ acceptDownloads: true }); page.setDefaultTimeout(7000); t.after(() => page.close());
   const erros = []; page.on('pageerror', e => erros.push(e.message));
   await page.addInitScript(config => {
-    window.__config = config; window.__queries = []; window.__cancelamentos = [];
+    window.__config = config; window.__queries = []; window.__cancelamentos = []; window.__aprovacoes = [];
     window.__perfil = { uid: config.role || 'aluno', email: 'teste@estudante.rs.gov.br', nome: 'Aluno <Teste>', perfil: config.role || 'aluno', ativo: true, bloqueado: false };
     window.__reservas = config.reserva ? [{ id: 'reserva', usuarioId: 'aluno', supabaseId: 1, titulo: 'Livro reservado', status: 'PENDENTE' }] : [];
     window.__emprestimos = config.emprestimo ? [{ id: 'emprestimo', usuarioId: 'aluno', tituloLivro: 'Livro de leitura', nomeUsuario: '<img src=x onerror="window.__xss=true">', status: 'EMPRESTADO', visivelAluno: false, prazoEntrega: config.dataMaliciosa || null }] : [];
@@ -42,6 +42,7 @@ async function abrir(t, pagina, config = {}) {
       async listarEmprestimosProfessor() { return window.__emprestimos; }, async listarHistoricoUsuario() { return []; }
     };`);
     if (u.pathname === '/firebase/services/ReservaService.js') return js(`export default {
+      async aprovarReserva(dados) { window.__aprovacoes.push(dados); window.__reservas = []; },
       async listarReservasProfessor() { return window.__reservas; }, async cancelarReserva(id) {
         window.__cancelamentos.push(id); window.__reservas.find(r => r.id === id).status = 'CANCELADA';
       }
@@ -95,6 +96,23 @@ test('professor pesquisa por aluno e a tabela mantém texto seguro e ação de d
   await page.locator('[data-filter="devolucao"]').click();
   await page.locator('tbody tr').click();
   await page.locator('#modalDevolucao.show').waitFor();
+});
+
+test('professor libera reserva pela tela com o serviço de reservas e as datas escolhidas', async t => {
+  const page = await abrir(t, 'emprestimos', { role: 'professor', reserva: true });
+  await page.locator('[data-filter="esperando"]').click();
+  await page.locator('tbody tr').click();
+  await page.locator('#dataRetirada').fill('2026-10-28');
+  await page.locator('#dataEntrega').fill('2026-11-04');
+  await page.locator('#btnConfirmarModal').click();
+  await page.waitForFunction(() => window.__aprovacoes.length === 1);
+  const [dados] = await page.evaluate(() => window.__aprovacoes);
+  assert.equal(dados.reservaId, 'reserva');
+  assert.equal(dados.professorId, 'professor');
+  assert.equal(dados.nomeProfessor, 'Aluno <Teste>');
+  assert.equal(dados.dataRetirada.toISOString().slice(0, 10), '2026-10-28');
+  assert.equal(dados.dataEntrega.toISOString().slice(0, 10), '2026-11-04');
+  await page.waitForFunction(() => !document.querySelector('#modalAprovacao').classList.contains('show'));
 });
 
 test('exportação baixa JSON somente do acervo, sem perfis de usuários', async t => {
