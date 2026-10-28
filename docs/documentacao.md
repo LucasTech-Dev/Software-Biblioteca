@@ -304,3 +304,6 @@ cd software-biblioteca
 ```
 
 ```
+## Cadastro de livros com enriquecimento automático
+
+Consulte [Cadastro de livros com consulta bibliográfica](cadastro-inteligente-livros.md) para o fluxo com Open Library e BrasilAPI, duas confirmações, preservação do esquema, testes com mocks e limitações conhecidas.

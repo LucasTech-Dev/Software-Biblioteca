@@ -1,9 +1,9 @@
 import {
+    runTransaction,
     collection,
     doc,
     getDoc,
     getDocs,
-    addDoc,
     updateDoc,
     deleteDoc,
     query,
@@ -15,8 +15,7 @@ import {
 import { db } from "../firestore.js";
 import LivroService from "./LivroService.js";
 import ConfiguracaoService from "./ConfiguracaoService.js";
-import { criarLog } from "./logServices.js";
-import NotificacaoService from "./NotificacaoService.js";
+import { movimentarEstoque, travaReserva, notificar } from "./EstoqueTransacao.js";
 
 class EmprestimoService {
     constructor() {
@@ -92,13 +91,14 @@ class EmprestimoService {
             }
 
             // 2. Cria o documento na coleção "emprestimos"
-            const emprestimoRef = await addDoc(collection(db, this.collectionName), {
+            const emprestimoRef = doc(collection(db, this.collectionName));
+            const dados = {
                 usuarioId: usuario.uid,
                 nomeUsuario: usuario.nome || usuario.displayName || "Sem nome",
                 matricula: usuario.matricula || "",
                 turma: usuario.turma || "",
                 
-                livroId: livroCompleto.id || null, // ID do acervo físico no Firestore
+                livroId: livroCompleto.firestoreId || null, // ID do acervo físico no Firestore
                 supabaseId: supabaseId,
                 isbn: livroCompleto.isbn || "",
                 tituloLivro: livroCompleto.titulo || "Sem título",
@@ -114,19 +114,34 @@ class EmprestimoService {
                 status: "EMPRESTADO",
                 visivelAluno: true,
                 criadoEm: serverTimestamp()
-            });
-
-            // 3. Orquestra a baixa no acervo físico via LivroService
-            await LivroService.emprestarExemplar(supabaseId);
-
-            // 4. Registra no Log do sistema
-            await criarLog({
-                usuarioId: usuario.uid,
-                nomeUsuario: usuario.nome || usuario.displayName || "Sem nome",
-                matricula: usuario.matricula || "",
-                tipo: "EMPRESTIMO",
-                livroId: livroCompleto.id || "",
-                tituloLivro: livroCompleto.titulo || "Sem título"
+            };
+            if (!livroCompleto.firestoreId) throw new Error('Livro não encontrado no acervo físico.');
+            const estoqueRef = doc(db, 'acervo', livroCompleto.firestoreId);
+            const reservaRef = reservaId ? doc(db, 'reservas', reservaId) : null;
+            // Um documento por aluno serializa retiradas simultâneas, inclusive de livros diferentes.
+            const limiteRef = doc(db, 'controleEmprestimos', usuario.uid);
+            await runTransaction(db, async tx => {
+                const destinatario = await tx.get(doc(db, 'usuarios', usuario.uid));
+                if (!destinatario.exists() || destinatario.data().perfil !== 'aluno' || destinatario.data().ativo === false || destinatario.data().bloqueado === true) {
+                    throw new Error('Aluno bloqueado, inativo ou inválido para nova retirada.');
+                }
+                const estoque = await tx.get(estoqueRef);
+                const controle = await tx.get(limiteRef);
+                const reserva = reservaRef ? await tx.get(reservaRef) : null;
+                const ativos = controle.exists() ? controle.data().ativos : qtdEmprestados;
+                if (ativos >= maxPermitido) throw new Error('Limite de empréstimos atingido.');
+                if (reservaRef && (!reserva.exists() || reserva.data().status !== 'PENDENTE' || reserva.data().usuarioId !== usuario.uid || reserva.data().supabaseId !== supabaseId)) {
+                    throw new Error('A reserva não está pendente ou não corresponde ao empréstimo.');
+                }
+                movimentarEstoque(tx, estoqueRef, estoque, reservaRef ? { reservado: -1, emprestado: 1 } : { disponivel: -1, emprestado: 1 });
+                tx.set(emprestimoRef, dados);
+                tx.set(limiteRef, { ativos: ativos + 1 });
+                if (reservaRef) {
+                    tx.update(reservaRef, { status: 'APROVADA', professorId, dataAprovacao: serverTimestamp() });
+                    notificar(tx, usuario.uid, 'Reserva aprovada', `Sua reserva de "${livroCompleto.titulo}" foi aprovada.`, 'reserva_aprovada');
+                }
+                tx.set(doc(collection(db, 'logs')), { usuarioId: usuario.uid, tipo: 'EMPRESTIMO', livroId: livroCompleto.firestoreId,
+                    tituloLivro: livroCompleto.titulo, criadoEm: serverTimestamp() });
             });
 
             return { id: emprestimoRef.id };
@@ -272,35 +287,26 @@ class EmprestimoService {
         try {
             if (!emprestimoId) throw new Error("Empréstimo não informado.");
 
-            // 1. Busca os detalhes do empréstimo ativo
             const emprestimo = await this.buscarEmprestimo(emprestimoId);
-            if (!emprestimo) throw new Error("Empréstimo não encontrado.");
-            if (emprestimo.status === "DEVOLVIDO") throw new Error("Este livro já foi devolvido.");
-
-            // 2. Atualiza o status do empréstimo no Firestore
-            await updateDoc(doc(db, this.collectionName, emprestimoId), {
-                status: "DEVOLVIDO",
-                devolvidoEm: serverTimestamp()
-            });
-
-            // 3. Orquestra o retorno do exemplar para o acervo via LivroService
-            await LivroService.devolverExemplar(emprestimo.supabaseId);
-
-            // 4. Registra no Log do sistema
-            await criarLog({
-                usuarioId: emprestimo.usuarioId,
-                nomeUsuario: emprestimo.nomeUsuario || "Sem nome",
-                matricula: emprestimo.matricula || "",
-                tipo: "DEVOLUCAO",
-                livroId: emprestimo.livroId || "",
-                tituloLivro: emprestimo.tituloLivro || "Sem título"
-            });
-
-            await NotificacaoService.criar({
-                usuarioId: emprestimo.usuarioId,
-                titulo: "Devolução registrada",
-                mensagem: `A devolução de "${emprestimo.tituloLivro || "o livro"}" foi registrada com sucesso.`,
-                tipo: "devolucao"
+            if (!emprestimo) throw new Error('Empréstimo não encontrado.');
+            const livro = await LivroService.buscarRegistroAcervo(emprestimo.supabaseId);
+            if (!livro) throw new Error('Livro não encontrado no acervo físico.');
+            const ref = doc(db, this.collectionName, emprestimoId), estoqueRef = doc(db, 'acervo', livro.id);
+            const limiteRef = doc(db, 'controleEmprestimos', emprestimo.usuarioId);
+            await runTransaction(db, async tx => {
+                const [atual, estoque, controle] = await Promise.all([tx.get(ref), tx.get(estoqueRef), tx.get(limiteRef)]);
+                if (atual.data()?.status === 'DEVOLVIDO') throw new Error('Este livro já foi devolvido.');
+                if (!['EMPRESTADO', 'ATRASADO'].includes(atual.data()?.status)) throw new Error('Empréstimo não está ativo.');
+                movimentarEstoque(tx, estoqueRef, estoque, { disponivel: 1, emprestado: -1 });
+                tx.update(ref, { status: 'DEVOLVIDO', devolvidoEm: serverTimestamp() });
+                if (controle.exists()) tx.update(limiteRef, { ativos: Math.max(0, controle.data().ativos - 1) });
+                if (emprestimo.reservaId) {
+                    tx.update(doc(db, 'reservas', emprestimo.reservaId), { status: 'CONCLUIDA' });
+                    tx.delete(travaReserva(emprestimo.usuarioId, livro.id));
+                }
+                tx.set(doc(collection(db, 'logs')), { usuarioId: emprestimo.usuarioId, tipo: 'DEVOLUCAO', livroId: livro.id,
+                    tituloLivro: emprestimo.tituloLivro || 'Sem título', criadoEm: serverTimestamp() });
+                notificar(tx, emprestimo.usuarioId, 'Devolução registrada', `A devolução de "${emprestimo.tituloLivro || 'o livro'}" foi registrada com sucesso.`, 'devolucao');
             });
 
             return true;
@@ -334,7 +340,12 @@ class EmprestimoService {
     async excluir(emprestimoId) {
         try {
             if (!emprestimoId) throw new Error("Empréstimo não informado.");
-            await deleteDoc(doc(db, this.collectionName, emprestimoId));
+            await runTransaction(db, async tx => {
+                const ref = doc(db, this.collectionName, emprestimoId), snap = await tx.get(ref);
+                if (!snap.exists()) throw new Error('Empréstimo não encontrado.');
+                if (snap.data().status !== 'DEVOLVIDO') throw new Error('Não é permitido excluir empréstimos ativos.');
+                tx.delete(ref);
+            });
             return true;
         } catch (error) {
             console.error("Erro ao excluir empréstimo:", error);

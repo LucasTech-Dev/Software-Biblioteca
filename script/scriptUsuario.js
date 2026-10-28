@@ -1,3 +1,4 @@
+import { escapeHtml, argumentoHtml } from './safeHtml.js';
 import { db } from '../firebase/firestore.js';
 // 1. CORREÇÃO DA VERSÃO DO FIREBASE PARA 12.13.0
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
@@ -124,13 +125,13 @@ export async function carregarDadosAlunos() {
               <div class="flex items-center gap-4">
                 <div class="avatar placeholder">
                   <div class="bg-biblio-light text-biblio-dark rounded-full w-14 h-14 border border-biblio-border font-bold flex items-center justify-center transition-transform group-hover:scale-110">
-                    <span class="text-xl font-display">${inicial}</span>
+                    <span class="text-xl font-display">${escapeHtml(inicial)}</span>
                   </div>
                 </div>
                 <div>
-                  <h2 class="text-lg text-biblio-dark font-display font-bold leading-tight">${aluno.nome}</h2>
+                  <h2 class="text-lg text-biblio-dark font-display font-bold leading-tight">${escapeHtml(aluno.nome)}</h2>
                   <span class="inline-flex items-center gap-1 text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 rounded px-2 py-1 mt-2">
-                    <i class="fa-solid fa-coins text-amber-500"></i> ${aluno.moedas} Moedas
+                    <i class="fa-solid fa-coins text-amber-500"></i> ${escapeHtml(aluno.moedas)} Moedas
                   </span>
                 </div>
               </div>
@@ -174,13 +175,13 @@ window.abrirModalAlunoIndex = function(index) {
   // Renderizar Livros Emprestados
   const listaEmp = document.getElementById('listaEmprestados');
   listaEmp.innerHTML = aluno.emprestados.length > 0 
-    ? aluno.emprestados.map(l => `<li class="py-3 px-2 text-gray-700 font-medium"><i class="fa-solid fa-book-open text-biblio-dark mr-2"></i> ${l}</li>`).join('')
+    ? aluno.emprestados.map(l => `<li class="py-3 px-2 text-gray-700 font-medium"><i class="fa-solid fa-book-open text-biblio-dark mr-2"></i> ${escapeHtml(l)}</li>`).join('')
     : `<li class="py-4 text-center text-sm text-gray-400 italic">Nenhum livro pendente no momento.</li>`;
 
   // Renderizar Livros Devolvidos
   const listaDev = document.getElementById('listaDevolvidos');
   listaDev.innerHTML = aluno.devolvidos.length > 0
-    ? aluno.devolvidos.map(l => `<li class="py-3 px-2 text-gray-700 font-medium"><i class="fa-solid fa-check text-emerald-500 mr-2"></i> ${l}</li>`).join('')
+    ? aluno.devolvidos.map(l => `<li class="py-3 px-2 text-gray-700 font-medium"><i class="fa-solid fa-check text-emerald-500 mr-2"></i> ${escapeHtml(l)}</li>`).join('')
     : `<li class="py-4 text-center text-sm text-gray-400 italic">Nenhuma devolução registrada no histórico.</li>`;
 
   document.getElementById('modal_aluno').showModal();

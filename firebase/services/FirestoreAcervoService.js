@@ -47,12 +47,22 @@ class FirestoreAcervoService {
     /**
      * Busca um livro utilizando o ID do Supabase.
      */
-    async buscarPorSupabaseId(supabaseId) {
+    async buscarPorSupabaseId(supabaseId, { exigirServidor = false } = {}) {
+        // IDs antigos podem estar gravados como texto no Firestore e como
+        // número no catálogo. A consulta do Firestore distingue esses tipos.
+        const texto = String(supabaseId);
+        const numero = Number(texto);
+        const ids = [texto];
+        if (Number.isSafeInteger(numero) && String(numero) === texto) ids.push(numero);
         const q = query(
             collection(db, this.collectionName),
-            where("supabaseId", "==", supabaseId)
+            where("supabaseId", "in", ids)
         );
         const snapshot = await getDocs(q);
+
+        if (exigirServidor && (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites)) {
+            throw new Error("Não foi possível confirmar o acervo no servidor. Verifique sua conexão.");
+        }
 
         if (snapshot.empty) {
             return null;

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Confirme seu e-mail — Biblioteca Escolar</title>
+  <link rel="stylesheet" href="../style/login.css">
+  <link rel="stylesheet" href="../style/verificarEmail.css">
+  <script src="../script/pageGuard.js"></script>
+</head>
+<body>
+  <main class="verification-shell">
+    <section class="form-box" aria-labelledby="verification-title">
+      <div class="form-header">
+        <p>Biblioteca Escolar</p>
+        <h1 id="verification-title">Aguardando verificação</h1>
+      </div>
+      <p>Sua conta foi criada. Confirme o e-mail para liberar empréstimos, reservas e as demais funções da biblioteca.</p>
+      <p>Endereço cadastrado: <strong id="verification-email">Carregando…</strong></p>
+      <ol>
+        <li>Abra seu e-mail e procure a mensagem de confirmação da biblioteca.</li>
+        <li>Clique no link de confirmação. Confira também a pasta de spam.</li>
+        <li>Volte para esta tela. O acesso será liberado após a confirmação.</li>
+      </ol>
+      <button type="button" class="btn-submit" id="btn-check-verification" data-page-guard-click="manual">Já confirmei meu e-mail</button>
+      <button type="button" class="verification-secondary" id="btn-resend-verification" data-page-guard-click="manual">Enviar / reenviar e-mail de confirmação</button>
+      <p id="verification-feedback" role="status" aria-live="polite"></p>
+      <button type="button" class="verification-secondary" id="btn-verification-logout">Sair e usar outra conta</button>
+    </section>
+  </main>
+  <script type="module" src="../script/verificarEmail.js"></script>
+</body>
+</html>

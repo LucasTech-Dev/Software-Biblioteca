@@ -20,40 +20,20 @@
   />
 </head>
 
-<body>
+<body class="login-page">
 
-  <div class="lb-card">
+  <main class="login-layout">
+    <header class="login-brand">
+      <h1>Escola Riachuelo</h1>
+      <p>Biblioteca Escolar · Seu próximo capítulo começa aqui.</p>
+    </header>
 
-    <div class="left-panel">
+    <section class="form-box" aria-labelledby="login-title">
 
-      <div class="left-pattern"></div>
-
-      <div class="left-top">
-        <h1 class="left-title">
-          Biblioteca<br />
-          Escolar
-        </h1>
-
-        <p class="left-desc">
-          Sistema integrado de gestão de acervo e empréstimos.
-        </p>
-      </div>
-
-      <div class="left-bottom">
-        <p class="left-quote">
-          "A leitura é o exercício pleno da inteligência."
-        </p>
-      </div>
-
-    </div>
-
-    <div class="right-panel">
-
-      <div class="form-box">
 
         <div class="form-header">
-          <h2>Acesso ao Sistema</h2>
-          <p>Selecione seu perfil e insira suas credenciais</p>
+          <h2 id="login-title">Acesse sua conta</h2>
+          <p>Informe seu e-mail e senha. O perfil será identificado automaticamente.</p>
         </div>
 
         <div class="role-group">
@@ -62,7 +42,8 @@
             type="button"
             class="role-opt"
             id="opt-professor"
-            onclick="selectRole('professor')"
+            aria-pressed="false"
+            disabled
           >
             <div class="role-dot"></div>
 
@@ -75,7 +56,8 @@
             type="button"
             class="role-opt"
             id="opt-aluno"
-            onclick="selectRole('aluno')"
+            aria-pressed="false"
+            disabled
           >
             <div class="role-dot"></div>
 
@@ -86,17 +68,20 @@
 
         </div>
 
+        <p id="role-status" class="role-hint" role="status" aria-live="polite"></p>
+
         <div class="field">
 
-          <label id="lbl-id">
-            Identificação
+          <label id="lbl-id" for="inp-id">
+            E-mail institucional
           </label>
 
           <input
-            type="text"
+            type="email"
             id="inp-id"
-            placeholder="Digite sua identificação"
-            autocomplete="off"
+            placeholder="nome@educar... ou nome@estudante..."
+            aria-describedby="role-status msg-feedback"
+            autocomplete="username"
           />
 
         </div>
@@ -119,6 +104,8 @@
             <input
               type="password"
               id="inp-senha"
+              aria-describedby="msg-feedback"
+              autocomplete="current-password"
               placeholder="••••••••"
             />
             <button type="button" id="toggle-password" class="toggle-password" aria-label="Mostrar senha">
@@ -131,13 +118,13 @@
         <button
           type="button"
           class="btn-submit"
-          id="btn-entrar"
+          id="btn-entrar" data-page-guard-click="manual"
           onclick="handleLogin()"
         >
           Entrar
         </button>
 
-        <div id="msg-feedback" class="msg"></div>
+        <div id="msg-feedback" class="msg" role="alert" aria-atomic="true" tabindex="-1"></div>
 
         <div class="register-text">
           Não possui conta?
@@ -153,11 +140,9 @@
           </a>
         </div>
 
-      </div>
-
-    </div>
-
-  </div>
+    </section>
+    <p class="login-caption">Instituto Estadual Riachuelo · Biblioteca Online</p>
+  </main>
 
   <script type="module" src="../script/login.js"></script>
 </body>

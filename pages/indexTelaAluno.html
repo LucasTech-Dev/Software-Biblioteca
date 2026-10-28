@@ -18,9 +18,10 @@
 
   <link rel="stylesheet" href="../style/telaAluno.css">
   <script src="../script/pageGuard.js"></script>
+  <link rel="stylesheet" href="../style/internal.css">
 </head>
 
-<body>
+<body class="app-internal app-home">
 
   <header>
 
@@ -30,7 +31,7 @@
     </div>
 
     <div class="header-actions">
-      <span class="header-meta">Portal do Aluno — v1.0</span>
+      <span class="header-meta">Portal do Aluno</span>
       <button id="btnLogout" class="btn-logout" type="button" title="Sair do sistema">
         <span>Sair da conta</span>
         <svg viewBox="0 0 24 24">
@@ -44,169 +45,122 @@
   </header>
 
   <div class="hero">
-
-    <h1>
-      Reserve e Procure<br>
-      <span>Livros</span> de nossa <span>Biblioteca</span>
-    </h1>
-
-    <p class="hero-desc">
-      Seu espaço para explorar o acervo, acompanhar seus empréstimos
-      e gerenciar sua conta de leitor — tudo em um só lugar.
-    </p>
-
+    <h1>Sua biblioteca, <span>em um só lugar.</span></h1>
+    <p class="hero-desc">Encontre sua próxima leitura e acompanhe suas reservas e seus empréstimos.</p>
   </div>
-
-  <div class="stats"></div>
 
   <main>
 
     <div class="section-header">
-      <h2 class="section-title"></h2>
+      <h2 class="section-title">Acesso rápido</h2>
       <div class="section-line"></div>
     </div>
 
     <div class="modules">
 
-      <div class="module-card mod-acervo" onclick="window.location.href='acervo.html'">
+      <a class="module-card mod-acervo" href="acervo.html">
 
         <div class="module-header">
 
-          <div class="module-icon">📚</div>
+          <div class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-3H4zM13 7a3 3 0 0 1 3-3h5v14h-4a4 4 0 0 0-4 3"/></svg></div>
 
           <div>
             <div class="module-name">Acervo</div>
-            <div class="module-sub">Catálogo da biblioteca</div>
           </div>
 
         </div>
 
         <div class="module-body">
 
-          <p class="module-desc">
-            Explore todos os livros, revistas e materiais disponíveis.
-          </p>
+          <p class="module-desc">Consulte os títulos e a disponibilidade dos exemplares.</p>
 
-          <ul class="module-features">
-            <li>Visualizar livros por categoria e gênero</li>
-            <li>Consultar disponibilidade de exemplares</li>
-            <li>Ver detalhes: título, autor e ISBN</li>
-            <li>Fazer reserva de livros online</li>
-          </ul>
 
-        </div> 
 
-        <div class="module-footer">
-          <span class="badge">Módulo central</span>
-          <button class="btn-link">Ver detalhes →</button>
         </div>
 
-      </div>
+        <div class="module-footer">
+          <span class="btn-link">Acessar <span aria-hidden="true">→</span></span>
+        </div>
 
-      <div class="module-card mod-usuario" onclick="window.location.href='usuario.html'">
+      </a>
+
+      <a class="module-card mod-usuario" href="usuario.html">
 
         <div class="module-header">
 
-          <div class="module-icon">👤</div>
+          <div class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></div>
 
           <div>
             <div class="module-name">Usuário</div>
-            <div class="module-sub">Meu perfil de leitor</div>
           </div>
 
         </div>
 
         <div class="module-body">
 
-          <p class="module-desc">
-            Gerencie suas informações pessoais e acompanhe sua atividade.
-          </p>
+          <p class="module-desc">Consulte seus dados e acompanhe sua atividade.</p>
 
-          <ul class="module-features">
-            <li>Ver nome, turma e matrícula</li>
-            <li>Alterar senha de acesso</li>
-            <li>Histórico completo de leituras</li>
-            <li>Notificações de prazos e devoluções</li>
-          </ul>
+
 
         </div>
 
         <div class="module-footer">
-          <span class="badge">Meu perfil</span>
-          <button class="btn-link">Ver detalhes →</button>
+          <span class="btn-link">Acessar <span aria-hidden="true">→</span></span>
         </div>
 
-      </div>
+      </a>
 
-      <div class="module-card mod-emprestimos" onclick="window.location.href='meusEmprestimos.html'">
+      <a class="module-card mod-emprestimos" href="meusEmprestimos.html">
 
         <div class="module-header">
 
-          <div class="module-icon">🔄</div>
+          <div class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg></div>
 
           <div>
             <div class="module-name">Empréstimos</div>
-            <div class="module-sub">Retirada e devolução</div>
           </div>
 
         </div>
 
         <div class="module-body">
 
-          <p class="module-desc">
-            Acompanhe seus livros em mãos e os prazos de devolução.
-          </p>
+          <p class="module-desc">Acompanhe os livros emprestados e os prazos de devolução.</p>
 
-          <ul class="module-features">
-            <li>Ver livros atualmente emprestados</li>
-            <li>Acompanhar prazo de devolução</li>
-            <li>Receber alertas de atraso</li>
-            <li>Solicitar renovação de prazo</li>
-          </ul>
+
 
         </div>
 
         <div class="module-footer">
-          <span class="badge">Em tempo real</span>
-          <button class="btn-link">Ver detalhes →</button>
+          <span class="btn-link">Acessar <span aria-hidden="true">→</span></span>
         </div>
 
-      </div>
+      </a>
 
-      <div class="module-card mod-busca" onclick="window.location.href='busca.html'">
+      <a class="module-card mod-busca" href="busca.html">
 
         <div class="module-header">
 
-          <div class="module-icon">🔍</div>
+          <div class="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></div>
 
           <div>
             <div class="module-name">Busca</div>
-            <div class="module-sub">Catálogo online</div>
           </div>
 
         </div>
 
         <div class="module-body">
 
-          <p class="module-desc">
-            Encontre qualquer material do acervo por diferentes critérios.
-          </p>
+          <p class="module-desc">Encontre livros por título, autor ou categoria.</p>
 
-          <ul class="module-features">
-            <li>Busca por título, autor ou tema</li>
-            <li>Filtro por categoria e faixa etária</li>
-            <li>Ver disponibilidade em tempo real</li>
-            <li>Fila de reservas online</li>
-          </ul>
+
 
         </div>
 
         <div class="module-footer">
-          <span class="badge">Acesso público</span>
-          <button class="btn-link">Ver detalhes →</button>
+          <span class="btn-link">Acessar <span aria-hidden="true">→</span></span>
         </div>
 
-      </div>
+      </a>
 
     </div>
 

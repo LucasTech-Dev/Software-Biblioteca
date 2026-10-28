@@ -1,3 +1,6 @@
+import { escapeHtml, argumentoHtml } from './safeHtml.js';
+import { imagemCapa, carregarCapas } from './bookCovers.js';
+import { adicionarEditorCapa } from './coverEditor.js';
 import {
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
@@ -80,7 +83,8 @@ async function carregarLivros() {
       isbn: livro.isbn || "-",
       emoji: livro.emoji || "📖",
       cor: livro.cor || "#E8EDFF",
-      capa: livro.capa || `https://covers.openlibrary.org/b/isbn/${livro.isbn}-M.jpg?default=false`,
+      capa: livro.capa || '',
+      autores: livro.autores || [],
       editora: livro.editora || "-",
       desc: livro.desc || livro.descricao || "Nenhuma sinopse cadastrada para este exemplar."
     }));
@@ -126,22 +130,22 @@ function renderBooks() {
 
   container.innerHTML = pagina.map((b) => {
     return `
-      <div class="book-card" onclick="openModal('${b.id}')" style="cursor: pointer;">
-        <div class="book-cover" style="background:${b.cor};">
-           <img src="${b.capa}" alt="${b.title}" onerror="this.style.display='none'; this.parentElement.textContent='${b.emoji}'" style="width:100%;height:100%;object-fit:cover;">
+      <div class="book-card" onclick="openModal(${argumentoHtml(b.id)})" style="cursor: pointer;">
+        <div class="book-cover" style="background:${escapeHtml(b.cor)};">
+           ${imagemCapa(b, b.id)}
         </div>
 
         <div class="book-info">
-          <div class="book-title">${b.title}</div>
-          <div class="book-author">${b.author}</div>
+          <div class="book-title">${escapeHtml(b.title)}</div>
+          <div class="book-author">${escapeHtml(b.author)}</div>
           <div class="book-meta">
-            <span class="pill pill-muted">${b.category}</span>
-            <span class="pill pill-muted">ISBN: ${b.isbn}</span>
+            <span class="pill pill-muted">${escapeHtml(b.category)}</span>
+            <span class="pill pill-muted">ISBN: ${escapeHtml(b.isbn)}</span>
           </div>
         </div>
 
         <div class="book-actions">
-          <button class="btn btn-primary btn-sm" type="button" onclick="event.stopPropagation(); openModal('${b.id}')">
+          <button class="btn btn-primary btn-sm" type="button" onclick="event.stopPropagation(); openModal(${argumentoHtml(b.id)})">
             📖 Detalhes
           </button>
         </div>
@@ -149,6 +153,7 @@ function renderBooks() {
     `;
   }).join('');
 
+  carregarCapas(container, new Map(pagina.map(b => [String(b.id), b])));
   renderPaginacao(BOOKS_FILTRADOS.length);
 }
 
@@ -279,30 +284,30 @@ async function openModal(id) {
 
   document.getElementById('modal-body').innerHTML = `
     <div class="modal-book-header">
-      <div class="modal-cover" style="background:${l.cor}">
-        <img src="${l.capa}" alt="${l.title}" onerror="this.style.display='none'; this.parentElement.textContent='${l.emoji}'" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">
+      <div class="modal-cover" style="background:${escapeHtml(l.cor)}">
+        ${imagemCapa(l, l.id)}
       </div>
       <div class="modal-book-meta">
-        <div class="modal-category">${l.category}</div>
-        <div class="modal-book-title" style="font-size: 20px; font-weight: bold; margin-bottom: 5px;">${l.title}</div>
-        <div class="modal-book-author">${l.author}</div>
+        <div class="modal-category">${escapeHtml(l.category)}</div>
+        <div class="modal-book-title" style="font-size: 20px; font-weight: bold; margin-bottom: 5px;">${escapeHtml(l.title)}</div>
+        <div class="modal-book-author">${escapeHtml(l.author)}</div>
       </div>
     </div>
     
     <div class="modal-info-grid" style="margin-top: 15px;">
-      <div class="modal-info-item"><label>ISBN</label><span>${l.isbn || '-'}</span></div>
-      <div class="modal-info-item"><label>Editora</label><span>${l.editora || '-'}</span></div>
+      <div class="modal-info-item"><label>ISBN</label><span>${escapeHtml(l.isbn || '-')}</span></div>
+      <div class="modal-info-item"><label>Editora</label><span>${escapeHtml(l.editora || '-')}</span></div>
     </div>
 
     <div class="modal-desc-title" style="font-weight: bold; margin-top: 15px; margin-bottom: 5px;">Sinopse</div>
-    <p class="modal-desc" style="color:#555; font-size:14px; line-height:1.5;">${l.desc}</p>
+    <p class="modal-desc" style="color:#555; font-size:14px; line-height:1.5;">${escapeHtml(l.desc)}</p>
     
     <div class="modal-actions" style="margin-top:20px; display:flex; gap: 10px;">
       <button
         class="btn-primary btn"
         style="flex: 1;"
         data-reserve-id="${l.id}"
-        onclick="reservar('${l.id}')"
+        onclick="reservar(${argumentoHtml(l.id)})"
         ${isCarregando ? 'disabled aria-busy="true"' : ''}>
         ${isCarregando ? '⏳ Reservando...' : '📖 Reservar Livro'}
       </button>
@@ -310,6 +315,17 @@ async function openModal(id) {
     </div>
   `;
 
+  const modal = document.getElementById('modal-body');
+  const mapa = new Map([[String(l.id), l]]);
+  carregarCapas(modal, mapa);
+  adicionarEditorCapa(modal, l, (imagem, atualizarModal) => {
+    l.capa = imagem;
+    renderBooks();
+    if (!atualizarModal) return;
+    const cover = modal.querySelector('.modal-cover');
+    cover.innerHTML = imagemCapa(l, l.id);
+    carregarCapas(cover, mapa);
+  });
   document.getElementById('modal-overlay').classList.add('open');
 }
 window.openModal = openModal;
