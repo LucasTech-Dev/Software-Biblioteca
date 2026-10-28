@@ -167,7 +167,8 @@ service cloud.firestore {
         && r.usuarioId == request.auth.uid && r.livroId == livroId
         && ((r.status == 'PENDENTE'
             && !exists(/databases/$(database)/documents/reservas/$(id))
-            && antigo.ativo == true
+            // Registros antigos sem a flag seguem o padrão ativo do aplicativo.
+            && antigo.get('ativo', true) == true
             && novo.quantidadeDisponivel == antigo.quantidadeDisponivel - 1
             && novo.quantidadeReservada == antigo.quantidadeReservada + 1)
           || (r.status == 'CANCELADA'

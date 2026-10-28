@@ -241,6 +241,14 @@ test('reserva exige estoque e trava na mesma operação e não permite falsifica
   await assertFails(getDoc(doc(banco('outro'), 'reservasAtivas/aluno_fisico')));
 });
 
+test('livro explicitamente inativo continua impedindo reserva e reativação pelo aluno', async () => {
+  await estoqueReservavel();
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'acervo/fisico'), { ativo: false }));
+  const db = banco('aluno');
+  await assertFails(pedidoAtomico(db, 'inativo'));
+  await assertFails(pedidoAtomico(db, 'reativacao', { extra: { ativo: true } }));
+});
+
 test('cancelamento exige devolver exatamente um exemplar e não pode ser repetido', async () => {
   await estoqueReservavel(); const db = banco('aluno'); await pedidoAtomico(db, 'correta');
   await assertFails(updateDoc(doc(db, 'reservas/correta'), { status: 'CANCELADA' }));

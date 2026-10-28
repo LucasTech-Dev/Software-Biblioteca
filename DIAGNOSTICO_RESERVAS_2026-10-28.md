@@ -2,6 +2,7 @@
 
 ## Resultado comprovado
 
+- Na investigação adicional, um livro com contadores válidos e sem o campo `ativo` reproduziu `permission-denied`. O emulador apontou `Property ativo is undefined` em `estoqueDaReserva`. O serviço trata a ausência como ativo, mas a regra exigia o campo. A regra foi alinhada para `antigo.get('ativo', true) == true`. Livros explicitamente inativos continuam bloqueados. Essa reprodução não confirma que o registro afetado em produção tenha o mesmo formato.
 - A tela `script/emprestimos.js` chamava `EmprestimoService.aprovarReserva`, método inexistente. Corrigido para `ReservaService.aprovarReserva`, incluindo o nome do professor. Esse defeito é distinto do erro de permissão relatado nas duas etapas.
 - As regras locais de `firestore.rules` permitiram o fluxo completo dos serviços reais no emulador: cadastro, reserva por aluno, aprovação/retirada por professor e devolução. A sessão e o catálogo Supabase são simulados nesses testes; as operações Firestore usam as regras locais.
 - `test:regression`: 36 testes passaram, incluindo permissões, concorrência e estoque. Testes de navegador em `internalFlows.test.mjs`: 7 passaram, incluindo a confirmação de liberação pela tela.

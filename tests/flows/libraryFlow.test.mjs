@@ -2,7 +2,7 @@ import { before, after, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, serverTimestamp, setLogLevel } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, deleteField, serverTimestamp, setLogLevel } from 'firebase/firestore';
 import { criarSimulacao } from './libraryHarness.mjs';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Execute por npm run test:flow. O emulador local é obrigatório.');
@@ -49,6 +49,21 @@ test('cadastro de livro confirma catálogo e dois exemplares no acervo', async (
   assert.equal(app.catalogo.length, 1);
   assert.equal(state.total, 2); assert.equal(state.disponiveis, 2);
   assert.equal(state.reservados, 0); assert.equal(state.emprestados, 0);
+});
+
+test('livro legado sem campo ativo permite reserva, liberação e devolução', async () => {
+  const app = await criarSimulacao(env);
+  const livro = await app.cadastrar(1);
+  const inicial = await app.estado();
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'acervo', inicial.acervo[0].id), { ativo: deleteField() }));
+  app.entrar('aluno');
+  const reserva = await app.ReservaService.solicitarReserva({ supabaseId: livro.id });
+  app.entrar('professor');
+  const emprestimo = await app.ReservaService.aprovarReserva({ reservaId: reserva.id, professorId: 'professor' });
+  await app.EmprestimoService.registrarDevolucao(emprestimo.id);
+  const final = await app.estado();
+  assert.equal(final.acervo[0].quantidadeDisponivel, 1);
+  assert.equal(final.reservas[0].status, 'CONCLUIDA');
 });
 
 test('fluxo completo: cadastro → reserva pelo aluno → retirada pelo professor → devolução', async t => {
