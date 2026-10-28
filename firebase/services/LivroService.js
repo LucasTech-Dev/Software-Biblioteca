@@ -138,11 +138,11 @@ class LivroService {
             const indiceAcervo = new Map(
                 livrosAcervo
                     .filter(livro => livro && livro.supabaseId !== null && livro.supabaseId !== undefined)
-                    .map(livro => [livro.supabaseId, livro])
+                    .map(livro => [String(livro.supabaseId), livro])
             );
 
             return catalogoFiltrado.map(livro => {
-                const acervo = indiceAcervo.get(livro.id);
+                const acervo = indiceAcervo.get(String(livro.id));
                 return {
                     ...LivroMapper.mapear(livro, acervo, capas.get(String(livro.id))),
                     status: acervo?.status ?? "fora_do_acervo",

@@ -66,6 +66,21 @@ test('livro legado sem campo ativo permite reserva, liberação e devolução', 
   assert.equal(final.reservas[0].status, 'CONCLUIDA');
 });
 
+test('ID do catálogo gravado como texto no acervo mantém reserva e liberação', async () => {
+  const app = await criarSimulacao(env);
+  const livro = await app.cadastrar(1);
+  const inicial = await app.estado();
+  await env.withSecurityRulesDisabled(ctx => updateDoc(doc(ctx.firestore(), 'acervo', inicial.acervo[0].id), { supabaseId: String(livro.id) }));
+  const listagem = await app.LivroService.listarAcervo();
+  assert.equal(listagem[0].firestoreId, inicial.acervo[0].id);
+  app.entrar('aluno');
+  const reserva = await app.ReservaService.solicitarReserva({ supabaseId: livro.id });
+  app.entrar('professor');
+  const emprestimo = await app.ReservaService.aprovarReserva({ reservaId: reserva.id, professorId: 'professor' });
+  await app.EmprestimoService.registrarDevolucao(emprestimo.id);
+  assert.equal((await app.estado()).acervo[0].quantidadeDisponivel, 1);
+});
+
 test('fluxo completo: cadastro → reserva pelo aluno → retirada pelo professor → devolução', async t => {
   const app = await criarSimulacao(env);
   const cadastro = await app.cadastrar(2);

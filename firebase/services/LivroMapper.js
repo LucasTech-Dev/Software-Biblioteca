@@ -129,7 +129,7 @@ class LivroMapper {
         livrosAcervo.forEach(livro => {
 
             indiceAcervo.set(
-                livro.supabaseId,
+                String(livro.supabaseId),
                 livro
             );
 
@@ -138,7 +138,7 @@ class LivroMapper {
         return livrosSupabase.map(livroSupabase => {
 
             const livroAcervo =
-                indiceAcervo.get(livroSupabase.id);
+                indiceAcervo.get(String(livroSupabase.id));
 
             return this.mapear(
                 livroSupabase,
