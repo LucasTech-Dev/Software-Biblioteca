@@ -128,7 +128,15 @@ function obterListaFiltrada(lista) {
 function renderTabela(lista, filtrar = true) {
   tbody.innerHTML = "";
 
-  const listaFiltrada = filtrar ? obterListaFiltrada(lista) : lista;
+  const dataOrdenacao = registro => {
+    const data = registro.retiradoEm || registro.dataSolicitacao || registro.criadoEm;
+    if (data?.toMillis) return data.toMillis();
+    if (typeof data?.seconds === 'number') return data.seconds * 1000 + (data.nanoseconds || 0) / 1000000;
+    const valor = data == null ? NaN : new Date(data).getTime();
+    return Number.isFinite(valor) ? valor : 0;
+  };
+  const listaFiltrada = [...(filtrar ? obterListaFiltrada(lista) : lista)]
+    .sort((a, b) => dataOrdenacao(b) - dataOrdenacao(a));
 
   if (!listaFiltrada.length) {
     tbody.innerHTML = `
