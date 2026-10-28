@@ -20,7 +20,7 @@
     "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/cli": "^4.3.3",
     "daisyui": "^5.7.15",
-    "firebase": "^12.13.0",
+    "firebase": "^13.1.0",
     "firebase-tools": "^15.34.1",
     "playwright": "^1.64.1",
     "tailwindcss": "^4.3.3"
