@@ -60,9 +60,13 @@ async function carregar() {
   }
 
   try {
-    EMPRESTIMOS = await EmprestimoService.listarEmprestimosProfessor();
-    RESERVAS = await ReservaService.listarReservasProfessor();
-    const preferencias = await UsuarioService.obterUsuarioAtual();
+    const [emprestimos, reservas, preferencias] = await Promise.all([
+      EmprestimoService.listarEmprestimosProfessor(),
+      ReservaService.listarReservasProfessor(),
+      UsuarioService.obterUsuarioAtual()
+    ]);
+    EMPRESTIMOS = emprestimos;
+    RESERVAS = reservas;
     EMPRESTIMOS.forEach(e => { e.ocultoProfessor = (preferencias?.emprestimosOcultos || []).includes(e.id); });
 
     // Renderiza a lista certa dependendo da aba ativa

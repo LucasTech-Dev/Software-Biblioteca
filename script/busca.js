@@ -383,7 +383,6 @@ async function reservar(livroId) {
 
     window.showAppMessage?.("Livro reservado com sucesso.");
     closeModal();
-    await carregarLivros();
   } catch (error) {
     console.error(error);
     window.showAppMessage?.(error.message || "Erro ao reservar livro.");

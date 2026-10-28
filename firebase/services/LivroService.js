@@ -99,10 +99,11 @@ class LivroService {
      */
     async buscarLivroCompleto(supabaseId) {
         try {
-            const livroSupabase = await SupabaseLivroService.buscarPorId(supabaseId);
-            const livroAcervo = await FirestoreAcervoService.buscarPorSupabaseId(supabaseId);
-
-            const capa = await CapasService.obter(supabaseId).catch(() => '');
+            const [livroSupabase, livroAcervo, capa] = await Promise.all([
+                SupabaseLivroService.buscarPorId(supabaseId),
+                FirestoreAcervoService.buscarPorSupabaseId(supabaseId),
+                CapasService.obter(supabaseId).catch(() => '')
+            ]);
             const mapeado = LivroMapper.mapear(livroSupabase, livroAcervo, capa);
             return {
                 ...mapeado,
@@ -124,7 +125,11 @@ class LivroService {
      */
     async listarAcervo() {
         try {
-            const livrosCatalogo = await SupabaseLivroService.buscarTodos();
+            const [livrosCatalogo, livrosAcervo, capas] = await Promise.all([
+                SupabaseLivroService.buscarTodos(),
+                FirestoreAcervoService.listar(),
+                CapasService.listar().catch(error => { console.warn('Capas personalizadas indisponíveis:', error.code || error.message); return new Map(); })
+            ]);
 
             if (!livrosCatalogo || livrosCatalogo.length === 0) {
                 return [];
@@ -133,8 +138,6 @@ class LivroService {
             // Filtra o catálogo para manter apenas livros com título válido
             const catalogoFiltrado = livrosCatalogo.filter(livro => ehTituloValido(livro.titulo));
 
-            const livrosAcervo = await FirestoreAcervoService.listar();
-            const capas = await CapasService.listar().catch(error => { console.warn('Capas personalizadas indisponíveis:', error.code || error.message); return new Map(); });
             const indiceAcervo = new Map(
                 livrosAcervo
                     .filter(livro => livro && livro.supabaseId !== null && livro.supabaseId !== undefined)

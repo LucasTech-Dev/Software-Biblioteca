@@ -48,7 +48,7 @@ onAuthStateChanged(auth, async (user) => {
 
   try {
     await carregarLivros();
-    await adicionarInicializacaoCatalogo(carregarLivros);
+    adicionarInicializacaoCatalogo(carregarLivros);
   } finally {
     window.PageGuard?.ready();
   }
@@ -386,7 +386,15 @@ async function reservarLivro(livroId) {
 
     window.showAppMessage?.("Livro solicitado com sucesso!");
     closeModal();
-    await carregarLivros();
+    try {
+      const atualizado = await LivroService.buscarLivroCompleto(livro.supabaseId || livro.id);
+      LIVROS = LIVROS.map(item => String(item.supabaseId || item.id) === String(livro.supabaseId || livro.id) ? atualizado : item);
+      renderStats();
+      renderGrid();
+    } catch (error) {
+      console.error('Reserva confirmada; não foi possível atualizar a disponibilidade:', error);
+      window.showAppMessage?.('Reserva confirmada. Atualize o acervo para conferir a disponibilidade.');
+    }
 
   } catch (error) {
     console.error(error);
