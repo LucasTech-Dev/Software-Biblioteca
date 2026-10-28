@@ -15,7 +15,7 @@ onAuthStateChanged(auth, async user => {
     const destino = destinoPerfilLogin(dados, true);
     const pagina = window.location.pathname.split('/').pop().replace(/\.html$/, '');
     const exclusivasProfessor = ['telaProfessor', 'usuarioProfessor', 'emprestimos', 'devolucao', 'relatorio', 'administracao', 'addLivros'];
-    const exclusivasAluno = ['indexTelaAluno', 'meusEmprestimos', 'usuario'];
+    const exclusivasAluno = ['indexTelaAluno', 'usuario'];
     if ((exclusivasProfessor.includes(pagina) && dados.perfil !== 'professor') ||
         (exclusivasAluno.includes(pagina) && dados.perfil !== 'aluno')) return window.location.replace(destino);
     window.PageGuard?.ready();

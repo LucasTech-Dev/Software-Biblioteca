@@ -16,6 +16,8 @@ Este projeto é uma aplicação web de biblioteca escolar que utiliza Firebase A
 
 ## Vulnerabilidades
 
+Professores ativos e com e-mail confirmado também podem reservar livros para si e receber empréstimos. A criação da reserva exige a mesma transação de estoque e trava de duplicidade usada pelos alunos. A liberação e a devolução continuam como operações de professor; o destinatário pode ser aluno ou professor ativo. A página Meus empréstimos consulta os registros do usuário autenticado em ambos os perfis.
+
 Se encontrar uma vulnerabilidade, abra uma Issue sem incluir credenciais, dados pessoais ou detalhes que permitam exploração contra uma instalação real. Para uma vulnerabilidade sensível, prefira um canal privado do mantenedor.
 
 ## Verificações recomendadas

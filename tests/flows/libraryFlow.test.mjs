@@ -51,6 +51,24 @@ test('cadastro de livro confirma catálogo e dois exemplares no acervo', async (
   assert.equal(state.reservados, 0); assert.equal(state.emprestados, 0);
 });
 
+test('professor reserva para si, cancela, reserva novamente, retira e devolve', async () => {
+  const app = await criarSimulacao(env);
+  const livro = await app.cadastrar(1);
+  const primeira = await app.ReservaService.solicitarReserva({ supabaseId: livro.id });
+  await app.ReservaService.cancelarReserva(primeira.id);
+  const reserva = await app.ReservaService.solicitarReserva({ supabaseId: livro.id });
+  await assert.rejects(app.ReservaService.solicitarReserva({ supabaseId: livro.id }), /reserva ativa/);
+  const emprestimo = await app.ReservaService.aprovarReserva({ reservaId: reserva.id, professorId: 'professor' });
+  const pessoais = await app.EmprestimoService.listarEmprestimosAluno('professor');
+  assert.equal(pessoais.length, 1);
+  assert.equal(pessoais[0].usuarioId, 'professor');
+  await app.EmprestimoService.registrarDevolucao(emprestimo.id);
+  const final = await app.estado();
+  assert.equal(final.acervo[0].quantidadeDisponivel, 1);
+  assert.equal(final.emprestimos[0].status, 'DEVOLVIDO');
+  assert.equal(final.reservas.find(r => r.id === reserva.id).status, 'CONCLUIDA');
+});
+
 test('livro legado sem campo ativo permite reserva, liberação e devolução', async () => {
   const app = await criarSimulacao(env);
   const livro = await app.cadastrar(1);

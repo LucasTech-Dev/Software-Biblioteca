@@ -74,6 +74,14 @@ test('aluno sem reservas vê empréstimo ativo mesmo com antiga flag de ocultaç
   assert.equal(queries.length, 2); assert.ok(queries.every(q => q.filtros[0].campo === 'usuarioId'));
 });
 
+test('professor acessa seus empréstimos sem ser redirecionado pelo perfil', async t => {
+  const page = await abrir(t, 'meusEmprestimos', { role: 'professor', emprestimo: true });
+  await page.getByText('Livro de leitura', { exact: true }).waitFor();
+  assert.match(page.url(), /meusEmprestimos/);
+  const queries = await page.evaluate(() => window.__queries);
+  assert.ok(queries.every(q => q.filtros[0].valor === 'professor'));
+});
+
 test('falha em resumos preserva empréstimos carregados e informa indisponibilidade', async t => {
   const page = await abrir(t, 'meusEmprestimos', { emprestimo: true, resumoError: true });
   await page.getByText('Livro de leitura', { exact: true }).waitFor();

@@ -122,8 +122,8 @@ class EmprestimoService {
             const limiteRef = doc(db, 'controleEmprestimos', usuario.uid);
             await runTransaction(db, async tx => {
                 const destinatario = await tx.get(doc(db, 'usuarios', usuario.uid));
-                if (!destinatario.exists() || destinatario.data().perfil !== 'aluno' || destinatario.data().ativo === false || destinatario.data().bloqueado === true) {
-                    throw new Error('Aluno bloqueado, inativo ou inválido para nova retirada.');
+                if (!destinatario.exists() || !['aluno', 'professor'].includes(destinatario.data().perfil) || destinatario.data().ativo === false || destinatario.data().bloqueado === true) {
+                    throw new Error('Usuário bloqueado, inativo ou inválido para nova retirada.');
                 }
                 const estoque = await tx.get(estoqueRef);
                 const controle = await tx.get(limiteRef);

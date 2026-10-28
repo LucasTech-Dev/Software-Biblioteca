@@ -126,7 +126,7 @@ service cloud.firestore {
         && (get(/databases/$(database)/documents/emprestimos/$(resumoId)).data.usuarioId == request.auth.uid
           || resource.data.alunoId == request.auth.uid));
       allow list: if isProfessor() || (isAluno() && resource.data.alunoId == request.auth.uid);
-      allow create: if isAluno()
+      allow create: if isActiveUser()
         && request.resource.data.keys().hasOnly(['emprestimoId', 'alunoId', 'alunoNome', 'tituloLivro', 'resumo', 'status', 'criadoEm'])
         && request.resource.data.emprestimoId == resumoId
         && request.resource.data.alunoId == request.auth.uid
@@ -179,7 +179,7 @@ service cloud.firestore {
     match /reservasAtivas/{chave} {
       allow get: if isProfessor() || (isAluno() && chave.matches('^' + request.auth.uid + '_.*$'));
       allow list: if isProfessor();
-      allow create: if isAluno()
+      allow create: if isActiveUser()
         && request.resource.data.keys().hasOnly(['usuarioId', 'livroId', 'reservaId'])
         && request.resource.data.usuarioId == request.auth.uid
         && chave == request.auth.uid + '_' + request.resource.data.livroId
@@ -214,9 +214,9 @@ service cloud.firestore {
     match /reservas/{document} {
       allow read: if isActiveUser() && (isProfessor() || isOwner(resource.data.usuarioId));
 
-      // A student can create only a reservation owned by themselves and with the
+      // Active students and professors reserve only in their own name with the
       // expected initial state. Authorization fields are server-controlled.
-      allow create: if isAluno()
+      allow create: if isActiveUser()
         && request.resource.data.usuarioId == request.auth.uid
         && request.resource.data.status == 'PENDENTE'
         && request.resource.data.professorId == null
@@ -244,7 +244,7 @@ service cloud.firestore {
       allow read: if isActiveUser() && (isProfessor() || isOwner(resource.data.usuarioId));
 
       allow create: if isProfessor()
-        && get(/databases/$(database)/documents/usuarios/$(request.resource.data.usuarioId)).data.perfil == 'aluno'
+        && get(/databases/$(database)/documents/usuarios/$(request.resource.data.usuarioId)).data.perfil in ['aluno', 'professor']
         && get(/databases/$(database)/documents/usuarios/$(request.resource.data.usuarioId)).data.get('ativo', true) == true
         && get(/databases/$(database)/documents/usuarios/$(request.resource.data.usuarioId)).data.get('bloqueado', false) == false;
 
