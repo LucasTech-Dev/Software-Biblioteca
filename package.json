@@ -16,7 +16,7 @@
     }
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.3.16",
+    "@electric-sql/pglite": "^0.5.13",
     "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/cli": "^4.3.3",
     "daisyui": "^5.7.15",
